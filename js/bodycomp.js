@@ -11,7 +11,7 @@ import { state, commit, uid, bodyDisplay, bodyFromDisplay, bodyUnit } from './st
 import { lineChart, fitNote, seriesChart } from './charts.js';
 import { latestWeight, deleteWeight } from './body.js';
 
-const comp = () => state.body.comp || [];
+const comp = () => (state.body.comp || []).slice().sort((a, b) => a.ts - b.ts);   // oldest first, however they came in
 const measures = () => state.body.measures || [];
 const latest = (list, key) => [...list].reverse().find((x) => x[key] != null) || null;
 const first30 = (list, key) => { const since = Date.now() - 30 * 864e5; return list.find((x) => x[key] != null && x.ts >= since) || null; };
@@ -127,7 +127,47 @@ function scanLine() {
   const chip = off == null ? h('span.dexa-chip.muted', 'not calibrated')
     : Math.abs(off) < 0.5 ? h('span.dexa-chip', 'scale matches')
       : h('span.dexa-chip', `scale ${off > 0 ? '+' : '−'}${Math.abs(r1(off))}% corrected`);
-  return h('button.dexa-row', { onclick: logScan, 'aria-label': `${scanName(last.source)} scan, ${when}. Add another` }, icon('target', 15), h('span.dexa-text', h('b', scanName(last.source)), ` ${when}${last.fat != null ? ` · ${r1(last.fat)}%` : ''}`), chip);
+  return h('button.dexa-row', { onclick: () => scanInfo(last), 'aria-label': `${scanName(last.source)} scan on ${when}. What it means` }, icon('target', 15), h('span.dexa-text', h('b', `${scanName(last.source)} scan`), ` ${when}${last.fat != null ? ` · ${r1(last.fat)}% fat` : ''}`), chip, h('span.dexa-go', '›'));
+}
+
+/** What a scan is and what Carver does with it, its numbers, and add / delete. */
+export function scanInfo(sc) {
+  if (!sc) { logScan(); return; }
+  const name = scanName(sc.source) || 'Scan';
+  const cal = scans().find((x) => x.id === sc.id);
+  const when = fmtDate(sc.ts, { month: 'long', day: 'numeric', year: 'numeric' });
+  const row = (k, v) => (v == null ? null : h('div.group-row', h('span', k), h('span.row-val', v)));
+  const off = cal?.offset;
+  const what = { dexa: 'A DEXA scan measures fat, lean mass and bone with a low-dose X-ray. It’s the most accurate body-fat test most people can get, usually within 1–2%.',
+    inbody: 'An InBody scan sends a small current through your body, like a smart scale but with more contact points, so it’s usually closer than a home scale.',
+    bodpod: 'A Bod Pod works out body fat from how much air your body displaces. It’s accurate to a couple of percent.',
+    hydro: 'Underwater weighing works out body fat from your weight in water. It’s one of the most accurate methods.',
+    calipers: 'Calipers measure skinfolds at a few spots. In practised hands they’re fairly accurate.' }[sc.source] || '';
+  const s = sheet(h('div.form',
+    h('div.sheet-head', h('span'), h('div.sheet-title', `${name} scan`), h('button.link.strong', { onclick: () => s.close() }, 'Done')),
+    h('p.fine', when),
+    h('div.group',
+      row('Body fat', sc.fat != null ? `${r1(sc.fat)}%` : null),
+      row('Lean mass', sc.lean != null ? `${bodyDisplay(sc.lean)} ${bodyUnit()}` : null),
+      row('Fat mass', sc.fatMass != null ? `${bodyDisplay(sc.fatMass)} ${bodyUnit()}` : null),
+      row('Bone', sc.bone != null ? `${bodyDisplay(sc.bone)} ${bodyUnit()}` : null),
+      row('Visceral fat', sc.visceral != null ? `${bodyDisplay(sc.visceral)} ${bodyUnit()}` : null)),
+    h('label.form-label', 'Why it matters'),
+    h('p.scan-why', what),
+    h('p.scan-why', off == null ? 'Your smart scale didn’t log body fat within 3 days of this scan, so it couldn’t be used to correct the scale. Weigh in on the scale near your next scan and Carver will line them up.'
+      : Math.abs(off) < 0.5 ? 'Your smart scale read within half a percent of it, so its numbers are used as they are.'
+        : `Your smart scale read ${Math.abs(r1(off))}% ${off > 0 ? 'lower' : 'higher'} than this scan, so Carver ${off > 0 ? 'adds' : 'takes off'} ${Math.abs(r1(off))}% to every scale reading after it (body fat and lean mass). On the charts, scans are the blue points.`),
+    h('div.btn-pair',
+      h('button.btn.dark', { onclick: async () => { if (await confirmBox(`Delete this ${name} scan?`, 'Your scale readings stop being corrected by it.', { ok: 'Delete', danger: true })) { commit((st) => { st.body.comp = st.body.comp.filter((x) => x.id !== sc.id); }); s.close(); toast('Scan deleted'); } } }, 'Delete'),
+      h('button.btn.gold', { onclick: () => { s.close(); logScan(); } }, icon('plus', 16), 'Add a scan'))));
+}
+
+/** Scans as pins over the weight chart (tap one for what it is). */
+export function scanPins() {
+  return comp().filter(isScan).map((sc) => ({
+    x: sc.ts, el: h('span.pin-scan', icon('target', 12)), label: `${scanName(sc.source)} scan, ${fmtDate(sc.ts, { month: 'short', day: 'numeric' })}`,
+    prompt: `${scanName(sc.source)} scan ${fmtDate(sc.ts, { month: 'short', day: 'numeric' })}${sc.fat != null ? ` · ${r1(sc.fat)}% fat` : ''}`, onClick: () => scanInfo(sc),
+  }));
 }
 
 // ---------- BMI ----------
@@ -238,7 +278,7 @@ function logComp() {
 /** Lean mass at each body-fat reading, using the weigh-in closest to it (within 3 days). */
 function leanPoints() {
   const ws = state.body.weights;
-  const measured = comp().filter((c) => c.lean != null).map((c) => ({ x: c.ts, y: c.lean }));
+  const measured = comp().filter((c) => c.lean != null).map((c) => ({ x: c.ts, y: c.lean, ...(isScan(c) ? { scan: scanName(c.source) } : {}) }));
   if (!ws.length) return measured;
   return [...measured, ...comp().filter((c) => c.fat != null && c.lean == null && !measured.some((m) => Math.abs(m.x - c.ts) < 864e5)).map((c) => {
     let best = null;
@@ -252,10 +292,10 @@ export function bodyMetrics(trendPts) {
   const mass = (v) => +bodyDisplay(v), pct = (v) => Math.round(v * 10) / 10;
   const out = [
     { k: 'weight', label: 'Weight', pts: trendPts.map((p) => ({ x: p.x, y: p.raw ?? p.y, id: p.id })), show: mass, unit: bodyUnit(), weighIns: true },   // each weigh-in, as you stepped on the scale
-    { k: 'fat', label: 'Body fat', pts: comp().filter((x) => x.fat != null).map((x) => ({ x: x.ts, y: fatOf(x) })), show: pct, unit: '%' },
+    { k: 'fat', label: 'Body fat', pts: comp().filter((x) => x.fat != null).map((x) => ({ x: x.ts, y: fatOf(x), ...(isScan(x) ? { scan: scanName(x.source) } : {}) })), show: pct, unit: '%' },
     { k: 'lean', label: 'Lean mass', pts: leanPoints(), show: mass, unit: bodyUnit() },
     { k: 'bmi', label: 'BMI', pts: heightM() ? trendPts.map((p) => ({ x: p.x, y: p.y / heightM() ** 2 })) : [], show: pct, unit: '' },
-    { k: 'muscle', label: 'Muscle', pts: comp().filter((x) => x.muscle != null).map((x) => ({ x: x.ts, y: x.muscle })), show: mass, unit: bodyUnit() },
+    { k: 'muscle', label: 'Muscle', pts: comp().filter((x) => x.muscle != null).map((x) => ({ x: x.ts, y: x.muscle, ...(isScan(x) ? { scan: scanName(x.source) } : {}) })), show: mass, unit: bodyUnit() },
     { k: 'water', label: 'Water', pts: comp().filter((x) => x.water != null).map((x) => ({ x: x.ts, y: x.water })), show: pct, unit: '%' },
   ];
   if (state.settings.measure) for (const [k, label] of SPOTS) {
@@ -278,7 +318,7 @@ function bucket(list, gran) {
   };
   const groups = new Map();
   for (const p of list) { const k = keyOf(p.x); (groups.get(k) || groups.set(k, []).get(k)).push(p); }
-  return [...groups.values()].map((g) => ({ x: g.reduce((a, p) => a + p.x, 0) / g.length, y: Math.round((g.reduce((a, p) => a + p.y, 0) / g.length) * 10) / 10, n: g.length, gran, start: g[0].x }));
+  return [...groups.values()].map((g) => ({ x: g.reduce((a, p) => a + p.x, 0) / g.length, y: Math.round((g.reduce((a, p) => a + p.y, 0) / g.length) * 10) / 10, n: g.length, gran, start: g[0].x, ...(g.some((p) => p.scan) ? { scan: g.find((p) => p.scan).scan } : {}) }));
 }
 /** Weigh-ins more than this many days apart start a new section of the line. */
 export const GAP_DAYS = 10;
@@ -320,7 +360,7 @@ export function metricChart(trendPts, { pins = null, only = null } = {}) {
       }
       fill(nowV, fmtV(p.y));
       const yr = (t) => (new Date(t).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {});   // the year only when it isn't this one
-      fill(nowS, ` ${p.gran === 'week' ? `avg, week of ${fmtDate(p.start, { month: 'short', day: 'numeric', ...yr(p.start) })}` : p.gran === 'month' ? `avg, ${fmtDate(p.x, { month: 'long', ...yr(p.x) })}` : fmtDate(p.x, { weekday: 'short', month: 'short', day: 'numeric', ...yr(p.x) })}`);
+      fill(nowS, ` ${p.gran === 'week' ? `avg, week of ${fmtDate(p.start, { month: 'short', day: 'numeric', ...yr(p.start) })}` : p.gran === 'month' ? `avg, ${fmtDate(p.x, { month: 'long', ...yr(p.x) })}` : fmtDate(p.x, { weekday: 'short', month: 'short', day: 'numeric', ...yr(p.x) })}`, p.scan ? h('span.scan-tag', `${p.scan} scan`) : null);
     };
     showNow(null);
 
@@ -338,7 +378,8 @@ export function metricChart(trendPts, { pins = null, only = null } = {}) {
         fmtX: (t) => new Date(t).toLocaleDateString(undefined, gran === 'month' ? { month: 'short' } : { month: 'numeric', day: 'numeric' }),
         onSelect: showNow, pins: pins ? pins() : [],
       }),
-      m.weighIns ? fitNote(recent.length > 2 ? recent : all, m.unit) : null);
+      m.weighIns ? fitNote(recent.length > 2 ? recent : all, m.unit) : null,
+      data.some((p) => p.scan) ? h('button.scan-key', { onclick: () => scanInfo(scans().pop() || comp().filter(isScan).pop()) }, h('i.scan-dot'), h('span', h('b', `${data.find((p) => p.scan).scan} scan`), ': the most accurate reading. Your scale’s numbers are corrected to match it.'), h('span.dexa-go', '›')) : null);
   }
   draw();
   return wrap;

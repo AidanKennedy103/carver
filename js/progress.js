@@ -9,7 +9,7 @@ import { photos, addPhoto, deletePhoto, loadInto } from './photos.js';
 import { monthlySection } from './monthly.js';
 import { account, enabled as cloudOn } from './cloud.js';
 import { sharePhoto } from './groups.js';
-import { compSection, measureSection, weightGoalText, metricChart, GAP_DAYS } from './bodycomp.js';
+import { compSection, measureSection, weightGoalText, metricChart, GAP_DAYS, scanPins } from './bodycomp.js';
 import { importHealth } from './health.js';
 import { goalsButton } from './goals.js';
 
@@ -49,7 +49,7 @@ export function progressPage({ tab = false } = {}) {
       h('section.card.weight-card',
         // The chart's own readout is the number up top (latest weigh-in and its change), so nothing repeats it
         last ? null : h('div.empty-text.left', 'Log your weight to see your trend.'),
-        metricChart(trend(), { pins: () => photos().map((p) => ({ x: p.ts, label: `Progress photo, ${fmtDate(p.ts, { month: 'short', day: 'numeric' })}`, prompt: `View progress pic from ${fmtDate(p.ts, { month: 'short', day: 'numeric', ...(new Date(p.ts).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) })}`, el: icon('camera', 13), onClick: () => push(() => photoScreen(p.id)) })) }),
+        metricChart(trend(), { pins: () => [...scanPins(), ...photos().map((p) => ({ x: p.ts, label: `Progress photo, ${fmtDate(p.ts, { month: 'short', day: 'numeric' })}`, prompt: `View progress pic from ${fmtDate(p.ts, { month: 'short', day: 'numeric', ...(new Date(p.ts).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) })}`, el: icon('camera', 13), onClick: () => push(() => photoScreen(p.id)) }))] }),
         h('div.btn-pair',
           h('button.btn.gold', { onclick: logWeightSheet }, icon('plus', 18), 'Log weight'),
           h('button.btn.dark', { onclick: importSheet, 'aria-label': 'Sync from your scale or Apple Health' }, icon('scale', 18), 'Sync'))),
@@ -79,7 +79,7 @@ export function weightPage() {
     const tone = (v) => (v == null ? '' : v < 0 ? '.down' : v > 0 ? '.up' : '');
     const recent = all.slice().reverse().slice(0, 10);
     fill(body,
-      last ? h('section.card.weight-card', metricChart(trend(), { only: 'weight' })) : h('div.empty-text.left', 'Log your weight to see your trend.'),
+      last ? h('section.card.weight-card', metricChart(trend(), { only: 'weight', pins: scanPins })) : h('div.empty-text.left', 'Log your weight to see your trend.'),
       last ? h('div.lx-stats.weight-stats',
         stat('Week', ch(7) == null ? '—' : kg(ch(7)), 'change', tone(ch(7))),
         stat('Month', ch(30) == null ? '—' : kg(ch(30)), 'change', tone(ch(30))),

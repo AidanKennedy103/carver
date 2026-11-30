@@ -354,7 +354,9 @@ export function seriesChart(data, opts = {}) {
     const line = opts.curve ? monotonePath(pts) : pts.map((p, i) => `${i ? 'L' : 'M'}${p.px.toFixed(1)} ${p.py.toFixed(1)}`).join(' ');   // straight lines between points unless opts.curve
     g.append(s('path', { d: `${line} L${pts[n - 1].px} ${H - padB} L${pts[0].px} ${H - padB} Z`, fill: `url(#${id})` }));
     g.append(s('path', { d: line, fill: 'none', stroke: color, 'stroke-width': 2.25, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
-    const dots = pts.map((p) => { const c = s('circle', { cx: p.px, cy: p.py, r: 4.5, class: 'schart-dot' + (p.i === picked ? ' on' : '') }); g.append(c); return c; });
+    const dots = pts.map((p) => { const c = s('circle', { cx: p.px, cy: p.py, r: p.scan ? 6 : 4.5, class: 'schart-dot' + (p.scan ? ' scan' : '') + (p.i === picked ? ' on' : '') }); g.append(c); return c; });
+    // A scan (DEXA…) is the accurate one: blue, bigger, and named under the point
+    for (const p of pts) if (p.scan) { const t = s('text', { x: p.px, y: p.py + 19, class: 'schart-scan', 'text-anchor': 'middle' }); t.textContent = p.scan; g.append(t); }
     if (labels) for (const p of pts) { const t = s('text', { x: p.px, y: p.py - 11, class: 'schart-val', 'text-anchor': 'middle' }); t.textContent = fmtY(p.y); g.append(t); }
     svg.append(g);
     // Tap a point to pick it (tap it again to let go)
