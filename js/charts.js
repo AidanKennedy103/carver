@@ -372,10 +372,17 @@ export function seriesChart(data, opts = {}) {
     // Pins (progress photos) above the point nearest their date; they scroll with the chart
     const lane = h('div.schart-pins', { style: { width: `${(W / plotW) * 100}%` } });
     const close = () => { bubble?.remove(); bubble = null; lane.querySelector('.chart-pin.on')?.classList.remove('on'); };
-    for (const pin of (opts.pins || []).filter((q) => q.x >= data[0].x - 3 * 864e5 && q.x <= data[n - 1].x + 3 * 864e5)) {
+    // Each pin goes over its nearest point; pins sharing a point (a scan and a photo in the same
+    // month, say) sit side by side instead of on top of each other
+    const placed = (opts.pins || []).filter((q) => q.x >= data[0].x - 3 * 864e5 && q.x <= data[n - 1].x + 3 * 864e5).map((pin) => {
       let best = 0;
       for (const q of pts) if (Math.abs(q.x - pin.x) < Math.abs(pts[best].x - pin.x)) best = q.i;
-      const left = `${(pts[best].px / W) * 100}%`;
+      return { pin, best };
+    });
+    for (const { pin, best } of placed) {
+      const mates = placed.filter((o) => o.best === best), k = mates.findIndex((o) => o.pin === pin);
+      const shift = (k - (mates.length - 1) / 2) * 24;
+      const left = `calc(${(pts[best].px / W) * 100}% + ${shift}px)`;
       const btn = h('button.chart-pin', { style: { left }, 'aria-label': pin.label || 'Pinned item' }, pin.el);
       btn.onclick = () => {
         if (!pin.prompt) { pin.onClick(); return; }
