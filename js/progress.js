@@ -65,6 +65,38 @@ export function progressPage({ tab = false } = {}) {
   return { el, refresh: draw };
 }
 
+// ---------- Weight: its own page (from Home), like a lift's page ----------
+
+export function weightPage() {
+  const el = h('div.page.metrics-page');
+  const body = h('div.scroll-body');
+  function draw() {
+    const all = weights();
+    const last = latestWeight();
+    const kg = (v) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${toDisplay(Math.abs(v))} ${unit()}`;
+    const stat = (k, v, d, cls = '') => h('div.lx-stat', h('span.lx-k', k), h('span.lx-v' + cls, v), d ? h('span.lx-d', d) : null);
+    const ch = (days) => change(days);
+    const tone = (v) => (v == null ? '' : v < 0 ? '.down' : v > 0 ? '.up' : '');
+    const recent = all.slice().reverse().slice(0, 10);
+    fill(body,
+      last ? h('section.card.weight-card', metricChart(trend(), { only: 'weight' })) : h('div.empty-text.left', 'Log your weight to see your trend.'),
+      last ? h('div.lx-stats.weight-stats',
+        stat('Week', ch(7) == null ? '—' : kg(ch(7)), 'change', tone(ch(7))),
+        stat('Month', ch(30) == null ? '—' : kg(ch(30)), 'change', tone(ch(30))),
+        stat('3 months', ch(90) == null ? '—' : kg(ch(90)), 'change', tone(ch(90)))) : null,
+      h('div.btn-pair.weight-btns',
+        h('button.btn.gold', { onclick: logWeightSheet }, icon('plus', 18), 'Log weight'),
+        h('button.btn.dark', { onclick: importSheet, 'aria-label': 'Sync from your scale or Apple Health' }, icon('scale', 18), 'Sync')),
+      recent.length ? [
+        h('div.section-head', h('h2.section-title', 'Weigh-ins'), all.length > 10 ? h('button.link', { onclick: () => push(weightScreen) }, `All ${all.length}`) : null),
+        h('section.card.list-card', recent.map(weightRow))] : null,
+      h('div.bottom-space'));
+  }
+  draw();
+  el.append(navBar({ title: 'Weight', backLabel: 'Home' }), body);
+  return { el, refresh: draw };
+}
+
 // ---------- Weight history ----------
 
 function weightScreen() {

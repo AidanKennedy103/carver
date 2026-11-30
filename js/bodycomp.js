@@ -287,12 +287,12 @@ const VIEWS = [['week', 'Week'], ['month', 'Month'], ['year', 'Year']];
 const VIEW_GRAN = { week: 'day', month: 'week', year: 'month' };
 const VIEW_DAYS = { week: 30, month: 91, year: 365 };
 /** opts.pins(): progress photos (or anything) to pin over the chart at their dates. */
-export function metricChart(trendPts, { pins = null } = {}) {
-  const list = bodyMetrics(trendPts);
+export function metricChart(trendPts, { pins = null, only = null } = {}) {
+  const list = bodyMetrics(trendPts).filter((x) => !only || x.k === only);
   if (!list.length) return null;
   const wrap = h('div.metric-chart');
   function draw() {
-    const k = list.some((m) => m.k === state.settings.bodyMetric) ? state.settings.bodyMetric : list[0].k;
+    const k = only || (list.some((m) => m.k === state.settings.bodyMetric) ? state.settings.bodyMetric : list[0].k);
     const view = VIEWS.some(([v]) => v === state.settings.bodyView) ? state.settings.bodyView : 'week';
     const m = list.find((x) => x.k === k);
     const gran = VIEW_GRAN[view];
@@ -328,7 +328,7 @@ export function metricChart(trendPts, { pins = null } = {}) {
       // One line of controls: what the chart shows (Weight ▾) and over how long
       h('div.metric-bar',
         list.length > 1 ? h('button.metric-pick', { onclick: () => actionSheet('Show', list.map((x) => ({ label: (x.k === k ? '✓ ' : '') + x.label, onClick: () => { state.settings.bodyMetric = x.k; commit(); } }))) }, m.label, h('span.metric-caret', '▾'))
-          : h('span.metric-pick.static', m.label),
+          : only ? h('span') : h('span.metric-pick.static', m.label),
         h('div.segment.metric-range.small', VIEWS.map(([v, l]) => h('button' + (v === view ? '.on' : ''), { onclick: () => { state.settings.bodyView = v; commit(); } }, l)))),
       h('div.metric-now', nowV, h('span', ` ${m.unit}`), nowS, nowDel,
         k === 'weight' && weightGoalText() ? h('span.metric-goal', icon('target', 12), weightGoalText().replace(/ · goal.*/, '')) : null),

@@ -11,7 +11,7 @@ import { rings, sparkline, COLORS } from './charts.js';
 import { openGoals, goalsButton } from './goals.js';
 import { habitsCard, isDone } from './habits.js';
 import { quickAdd } from './quickadd.js';
-import { takeProgressPhoto, progressPage } from './progress.js';
+import { takeProgressPhoto, progressPage, weightPage } from './progress.js';
 import { trendsPage, metabolism } from './trends.js';
 import { logWeightSheet, latestWeight, change, trend } from './body.js';
 import { groupsCard } from './groups.js';
@@ -309,8 +309,8 @@ function progressCards() {
   const kcals = [];
   for (let i = 27; i >= 1; i--) { const t = dayTotals(ymd(Date.now() - i * 864e5)); if (t.entries) kcals.push(t.kcal); }
   return h('div.orm-grid',
-    h('button.card.orm-card.link-card', { onclick: () => (tabOn('body') ? goTab('body') : push(() => progressPage())), 'aria-label': 'Open Progress: weight, photos and monthly goals' },
-      h('div.orm-name', 'Progress', h('span.card-go', '›')),
+    h('button.card.orm-card.link-card', { onclick: () => push(weightPage), 'aria-label': 'Open your weight' },
+      h('div.orm-name', 'Weight', h('span.card-go', '›')),
       last
         ? [h('div.orm-val', bodyDisplay(last.kg), h('span.orm-unit', bodyUnit())),
           h('div.orm-sub', c30 != null ? `${c30 > 0 ? '+' : c30 < 0 ? '−' : ''}${bodyDisplay(Math.abs(c30))} ${bodyUnit()} in 30 days` : 'Weight')]
