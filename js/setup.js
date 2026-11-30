@@ -87,6 +87,13 @@ export function openSetup({ replay = false } = {}) {
       s.goals.workoutsPerWeek = d.perWeek;
       if (d.foodGoals && d.kcal >= 1000 && d.kcal <= 6000) s.goals.kcal = d.kcal;
       if (d.foodGoals && d.protein >= 30 && d.protein <= 400) s.goals.p = d.protein;
+      // Goal tiles on Home: only goals you actually have (no Calories tile at a made-up 2,500 if you said "not sure")
+      if (!replay) {
+        const tiles = [];
+        if (d.tabs.includes('workout')) tiles.push('gym');
+        if (d.tabs.includes('nutrition')) tiles.push(...(d.foodGoals && d.kcal ? ['kcal'] : []), ...(d.foodGoals && d.protein ? ['protein'] : []), 'water');
+        s.goals.rings = tiles.length ? tiles : ['weigh'];
+      }
       delete s.settings.needsSetup;
     });
     close();
@@ -182,6 +189,11 @@ export function openSetup({ replay = false } = {}) {
         const [label, ic, tips] = TOUR[id];
         return h('section.card.setup-tour', h('div.setup-tour-head', h('span.tab-pick-ico', icon(ic, 18)), h('b', label)), h('ul', tips.map((t) => h('li', t))));
       }),
+      // What's in the tabs you didn't pick, and where to turn them on
+      TAB_LIST.some((t) => !d.tabs.includes(t.id)) ? h('section.card.setup-tour.setup-more',
+        h('div.setup-tour-head', h('span.tab-pick-ico', icon('plus', 18)), h('b', 'Also in Carver')),
+        h('ul', TAB_LIST.filter((t) => !d.tabs.includes(t.id)).map((t) => h('li', h('b', t.label), `: ${t.sub}`))),
+        h('p.fine', 'Turn any of these on later in Settings → Tabs. Each one becomes a tab at the bottom.')) : null,
     ],
   };
 
