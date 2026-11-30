@@ -305,7 +305,22 @@ function workoutScreen() {
       return;
     }
     const unfinished = w.exercises.reduce((n, e) => n + e.sets.filter((s) => !s.done).length, 0);
-    if (unfinished && !(await confirmBox('Finish workout?', `${unfinished} set${unfinished > 1 ? 's are' : ' is'} not ticked off. Those will be left out.`, { ok: 'Finish' }))) return;
+    if (unfinished) {
+      // Finish without the unticked sets, or throw the whole workout away (Undo brings it back)
+      const pick = await new Promise((res) => actionSheet(`${unfinished} set${unfinished > 1 ? 's aren’t' : ' isn’t'} ticked off. Finish leaves ${unfinished > 1 ? 'them' : 'it'} out.`, [
+        { label: 'Finish workout', onClick: () => res('finish') },
+        { label: 'Delete workout', danger: true, onClick: () => res('delete') },
+      ]));
+      if (pick === 'delete') {
+        const copy = structuredClone(w);
+        stopRest();
+        commit((s) => { s.active = null; });
+        pop();
+        toast('Workout deleted', { action: 'Undo', onAction: () => { commit((s) => { s.active = copy; }); openWorkout(); } });
+        return;
+      }
+      if (pick !== 'finish') return;
+    }
     stopRest();
     // Keep only completed sets; drop exercises with none
     const tr = timerResult();
