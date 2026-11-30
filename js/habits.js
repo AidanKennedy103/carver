@@ -7,7 +7,7 @@
 // target ({ target, unit }) count as done once that amount was logged.
 
 import { h, fill, icon, actionSheet, navBar, sheet, toast, promptBox, confirmBox, fmtDate } from './ui.js';
-import { state, commit, ymd, addDays, uid, waterOn } from './store.js';
+import { state, commit, ymd, addDays, uid, waterOn, dayTotals, dayGoals, kcalHit, gymWorkouts, wtypes } from './store.js';
 import { goalsButton } from './goals.js';
 
 export const MAX_HABITS = 10;
@@ -18,9 +18,38 @@ const need = (g) => g.target || 1;
 export const habitStart = (g) => { const j = ymd(state.profile.joined || Date.now()); return g.since && g.since > j ? g.since : j; };
 
 /** A daily goal about water ticks itself once you've drunk your water goal that day. */
-export const autoWater = (g) => /water|hydrat/i.test(g.name || '');
-const waterGoal = () => state.goals.water || 2500;
-const autoDone = (g, date) => autoWater(g) && waterOn(date) >= waterGoal();
+// ---------- Daily goals tied to something Carver already tracks ----------
+// A linked goal ({ auto: 'weigh' }) ticks itself when that thing happens: a weigh-in, your water,
+// your calories or protein, "I logged everything" in Nutrition, steps, a workout, sleep. You can
+// still slide it by hand. Older goals are linked by their name ("Daily weigh in", "Drink water").
+const L = (ml) => (ml / 1000).toFixed(1).replace(/\.0$/, '') + ' L';
+const fmtK = (n) => Math.round(n).toLocaleString();
+export function autoGoals() {
+  return [
+    { k: 'weigh', name: 'Weigh in', sub: () => 'Ticks when you log a weight', done: (d) => state.body.weights.some((w) => ymd(w.ts) === d) },
+    { k: 'tracked', name: 'Track all my food', sub: () => 'Ticks when you tap “I logged everything” in Nutrition', done: (d) => !!state.food.keep?.[d] },
+    { k: 'water', name: 'Drink my water', sub: () => `Ticks at ${L(state.goals.water || 2500)}`, done: (d) => waterOn(d) >= (state.goals.water || 2500) },
+    { k: 'protein', name: 'Hit my protein', sub: (d = ymd()) => `Ticks at ${fmtK(dayGoals(d).p)} g`, done: (d) => dayTotals(d).p >= dayGoals(d).p },
+    { k: 'kcal', name: 'Hit my calories', sub: (d = ymd()) => `Ticks when you’re on your ${fmtK(dayGoals(d).kcal)} kcal`, done: (d) => kcalHit(dayTotals(d).kcal, dayGoals(d).kcal, d) },
+    { k: 'steps', name: 'Hit my steps', sub: () => `Ticks at ${fmtK(state.goals.steps || 8000)} steps (from Apple Health)`, done: (d) => (state.health?.days?.[d]?.steps || 0) >= (state.goals.steps || 8000) },
+    { k: 'workout', name: 'Work out', sub: () => 'Ticks when you finish a gym workout', done: (d) => gymWorkouts().some((w) => ymd(w.start) === d) },
+    ...wtypes().map((t) => ({ k: 'type:' + t.id, name: `Do my ${t.name}`, sub: () => `Ticks when you log a ${t.name} workout`, done: (d) => state.workouts.some((w) => w.type === t.id && ymd(w.start) === d) })),
+    { k: 'sleep', name: 'Sleep enough', sub: () => `Ticks at ${state.goals.sleep || 8} h of sleep`, done: (d) => (state.recovery?.[d]?.sleep || state.health?.days?.[d]?.sleep || 0) >= (state.goals.sleep || 8) },
+  ];
+}
+/** What a goal is tied to: what you picked, or (for older goals) a good guess from its name. */
+function guess(name = '') {
+  if (/weigh/i.test(name)) return 'weigh';
+  if (/water|hydrat/i.test(name)) return 'water';
+  if (/(track|log).*(food|macro|meal|everything|all)|all.*macro/i.test(name)) return 'tracked';
+  if (/protein/i.test(name)) return 'protein';
+  if (/calori/i.test(name)) return 'kcal';
+  if (/\bsteps?\b/i.test(name)) return 'steps';
+  return null;
+}
+export const linkOf = (g) => { const k = g.auto === 'none' ? null : g.auto || guess(g.name); return k ? autoGoals().find((a) => a.k === k) || null : null; };
+const autoDone = (g, date) => !!linkOf(g)?.done(date);
+export const autoWater = (g) => linkOf(g)?.k === 'water';
 export const isDone = (g, date = ymd()) => (state.checks[date]?.[g.id] || 0) >= need(g) || autoDone(g, date);
 
 export function setDone(g, date, done) {
@@ -35,12 +64,12 @@ export function habitSlider(g, date = ymd(), { tag } = {}) {
   const done = isDone(g, date);
   const knob = h('span.slide-knob', icon(done ? 'check' : 'back', 22));
   const fillBar = h('span.slide-fill');
-  const auto = autoWater(g), L = (ml) => (ml / 1000).toFixed(1).replace(/\.0$/, '') + ' L';
-  const label = h('span.slide-label', h('b', g.name), tag ? h('span.slide-tag', tag) : null, h('span.slide-hint', done ? (autoDone(g, date) ? `Done · ${L(waterOn(date))} logged` : 'Done') : auto ? `Slide when done, or ticks itself at ${L(waterGoal())}` : 'Slide when done'));
+  const link = linkOf(g);
+  const label = h('span.slide-label', h('b', g.name), tag ? h('span.slide-tag', tag) : null, h('span.slide-hint', done ? (autoDone(g, date) ? 'Done · ticked itself' : 'Done') : link ? link.sub(date) : 'Slide when done'));
   const el = h('div.slide.no-swipe' + (done ? '.done' : ''), { role: 'button', 'aria-label': done ? `${g.name}: done. Tap to undo.` : `${g.name}: slide to mark done`, tabindex: 0 }, fillBar, label, knob);
 
   if (done) {
-    el.onclick = () => autoDone(g, date) ? toast('Ticked itself: you hit your water goal') : actionSheet(g.name, [{ label: 'Mark as not done', danger: true, onClick: () => setDone(g, date, false) }]);
+    el.onclick = () => autoDone(g, date) ? toast(`Ticked itself: ${link.sub(date).replace(/^Ticks (when|at)\s*/, '').replace(/^you /, '')}`) : actionSheet(g.name, [{ label: 'Mark as not done', danger: true, onClick: () => setDone(g, date, false) }]);
     return el;
   }
   // Keyboard and screen readers: Enter marks it done
@@ -200,12 +229,24 @@ function reminderSheet(g, redraw) {
     g.remind != null ? h('button.btn.dark.wide', { onclick: () => set(null) }, 'No reminder') : null));
 }
 
-async function addHabit(redraw) {
+async function addHabit(redraw) { pickDailyGoal(redraw); }
+
+/** Add a daily goal: one that ticks itself from something Carver tracks, or your own. */
+export function pickDailyGoal(after = () => {}) {
   if (habits().length >= MAX_HABITS) { toast(`You can have ${MAX_HABITS} daily goals`); return; }
-  const name = (await promptBox('New daily goal', '', { placeholder: 'e.g. 50 pushups, Read 10 pages' }))?.trim();
-  if (!name) return;
-  commit((s) => { s.goals.custom.push({ id: uid(), name: name.slice(0, 40), since: ymd() }); });
-  redraw();
+  const have = new Set(habits().map((g) => linkOf(g)?.k).filter(Boolean));
+  const add = (goal) => { commit((s) => { s.goals.custom.push({ id: uid(), since: ymd(), ...goal }); }); s.close(); toast(`${goal.name} added`); after(); };
+  const s = sheet(h('div.form',
+    h('div.sheet-head', h('button.link', { onclick: () => s.close() }, 'Cancel'), h('div.sheet-title', 'New daily goal'), h('span')),
+    h('label.form-label', 'Ticks itself'),
+    h('div.group', autoGoals().filter((a) => !have.has(a.k)).map((a) => h('button.group-row.dg-pick', { onclick: () => add({ name: a.name, auto: a.k }) },
+      h('span.dg-pick-text', h('b', a.name), h('span', a.sub())), h('span.dg-pick-add', icon('plus', 16))))),
+    h('label.form-label', 'Your own'),
+    h('div.group', h('button.group-row.dg-pick', { onclick: async () => {
+      const name = (await promptBox('Daily goal', '', { placeholder: 'e.g. 50 pushups, Read 10 pages' }))?.trim();
+      if (name) add({ name: name.slice(0, 40), auto: 'none' });
+    } }, h('span.dg-pick-text', h('b', 'Something else'), h('span', 'You slide it when it’s done')), h('span.dg-pick-add', icon('plus', 16)))),
+  ), { full: true });
 }
 
 // ---------- The Habits tab ----------

@@ -2631,3 +2631,10 @@ span.coach-day.done { background: var(--gold-bg); color: var(--gold); }
 .metrics-page .weight-card .fit-note { margin-top: 6px; }
 .weight-card .metric-bar { margin-bottom: 12px; }
 .weight-card .metric-now { margin-bottom: 6px; }
+
+/* New daily goal: pick one that ticks itself, or your own */
+.dg-pick { height: auto; min-height: 56px; padding: 10px 14px; text-align: left; gap: 12px; }
+.dg-pick-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.dg-pick-text b { font-size: 15px; }
+.dg-pick-text span { font-size: 12.5px; color: var(--muted); }
+.dg-pick-add { color: var(--gold); flex: none; }

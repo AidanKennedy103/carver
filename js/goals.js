@@ -4,7 +4,7 @@
 import { h, fill, icon, sheet, toast, promptBox, confirmBox, push } from './ui.js';
 import { state, commit, uid, ymd, bodyDisplay, bodyFromDisplay, bodyUnit, distUnit, tabOn, DAY_SHORT, foodAim, wtypes, addType } from './store.js';
 import { num } from './food-util.js';
-import { habits, MAX_HABITS } from './habits.js';
+import { habits, MAX_HABITS, pickDailyGoal } from './habits.js';
 
 export function openGoals(section = 'all') {
   const g = state.goals;
@@ -119,12 +119,7 @@ export function openGoals(section = 'all') {
       list.length < MAX_HABITS ? h('button.group-row.gold-text', { onclick: addCustom }, h('span', '+ Add a daily goal')) : null,
     );
   };
-  async function addCustom() {
-    const name = (await promptBox('Daily goal', '', { placeholder: 'e.g. 50 pushups, Read 10 pages' }))?.trim();
-    if (!name) return;
-    commit((s) => { s.goals.custom.push({ id: uid(), name: name.slice(0, 40), since: ymd() }); });
-    drawCustom();
-  }
+  function addCustom() { pickDailyGoal(drawCustom); }
   async function renameHabit(c) {
     const name = (await promptBox('Rename', c.name))?.trim();
     if (!name) return;
