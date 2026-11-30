@@ -130,6 +130,15 @@ export function openWorkout() {
   push(workoutScreen);
 }
 
+// Gym mode opens on top of the workout screen (Back returns to it, and its Finish runs)
+let openFocus = null;
+/** Straight into gym mode, from anywhere (the workout bar's expand button). */
+export function openGymMode() {
+  if (!state.active) return;
+  openWorkout();
+  if (!state.active.past) openFocus?.();
+}
+
 function workoutScreen() {
   const w = state.active;
   const el = h('div.workout-screen');
@@ -141,9 +150,12 @@ function workoutScreen() {
   const restBar = h('div.rest-bar');
   let tick;
 
+  openFocus = () => import('./focus.js').then((m) => push(() => m.focusScreen({ finish, onClose: () => { draw(); drawRest(); } })));
   const nav = navBar({
     back: true, backLabel: 'Hide',
-    right: [h('button.btn.gold.small', { onclick: finish }, w.past ? 'Save' : 'Finish')],
+    right: [
+      w.past ? null : h('button.icon-btn.expand-btn', { onclick: () => openFocus(), 'aria-label': 'Gym mode: one set at a time' }, icon('expand', 20)),
+      h('button.btn.gold.small', { onclick: finish }, w.past ? 'Save' : 'Finish')].filter(Boolean),
   });
   nav.querySelector('.nav-title').textContent = w.past?.editOf ? 'Edit workout' : w.past ? 'Past workout' : 'Workout';
 
@@ -223,8 +235,6 @@ function workoutScreen() {
         h('div.stat', h('span.stat-k', 'Sets'), setsEl),
         h('div.live-progress', progress)),
       w.timer ? timerEl : null,
-      // Gym mode: one set at a time with big buttons (only while you're working out)
-      !w.past && w.exercises.length ? h('button.btn.dark.wide.gym-mode-btn', { onclick: () => import('./focus.js').then((m) => push(() => m.focusScreen({ finish, onClose: () => { draw(); drawRest(); } }))) }, icon('target', 17), 'Gym mode', h('span.gym-mode-sub', 'one set at a time')) : null,
       w.exercises.length ? null : h('div.empty',
         h('div.empty-icon', icon('dumbbell', 40)),
         h('div.empty-title', w.past ? 'What did you do?' : 'Freestyle workout'),
