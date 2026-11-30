@@ -2523,3 +2523,19 @@ span.coach-day.done { background: var(--gold-bg); color: var(--gold); }
 /* Gym mode: a clear square button beside Finish */
 .nav .expand-btn, .expand-btn { width: 36px; height: 34px; margin-right: 8px; border-radius: 10px; color: var(--gold); background: var(--gold-bg); box-shadow: inset 0 0 0 1px rgba(227, 176, 75, .45); display: grid; place-items: center; }
 .expand-btn:active { background: var(--gold-bg-2); }
+
+/* Body composition: tidier */
+.comp-change { display: inline-block; margin-top: 6px; padding: 2px 8px; border-radius: 8px; font-size: 12px; font-weight: 700; background: rgba(52, 199, 89, .14); color: #34c759; }
+.comp-change.up { background: var(--gold-bg); color: var(--gold); }
+.tile-s { font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.25; }
+.dexa-row { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--text-2); text-align: left; }
+.dexa-row > svg { color: var(--gold); flex: none; }
+.dexa-row > span:nth-of-type(1) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dexa-row.empty { color: var(--gold); font-weight: 600; }
+.dexa-go { flex: 0 0 auto !important; color: var(--faint); font-size: 18px; }
+.dexa-chip { flex: none; font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 8px; background: var(--gold-bg); color: var(--gold); }
+.dexa-chip.muted { background: var(--surface-2); color: var(--muted); }
+.comp-grid .tile { padding: 12px; min-width: 0; }
+.comp-grid .tile-v { font-size: 21px; white-space: nowrap; }
+.comp-grid .tile-v small { font-size: 12px; font-weight: 600; color: var(--muted); }
+.comp-grid .tile-k { font-size: 12.5px; color: var(--text-2); }

@@ -121,13 +121,13 @@ function addComp() {
 function scanLine() {
   const list = scans();
   const last = list[list.length - 1] || comp().filter(isScan).pop();
-  if (!last) return h('button.dexa-cta', { onclick: logScan }, icon('target', 15), h('span', 'Had a DEXA or InBody scan? Add it to calibrate your scale'));
+  if (!last) return h('button.dexa-row.empty', { onclick: logScan }, icon('target', 15), h('span', 'Calibrate with a DEXA scan'), h('span.dexa-go', '›'));
   const when = fmtDate(last.ts, { month: 'short', day: 'numeric', ...(new Date(last.ts).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
   const off = last.offset;
-  const what = off == null ? 'Weigh in on your smart scale within 3 days of a scan to calibrate it.'
-    : Math.abs(off) < 0.5 ? 'Your scale matched it closely, so no correction needed.'
-      : `Your scale read ${Math.abs(r1(off))}% ${off > 0 ? 'low' : 'high'}, so its readings are corrected by that.`;
-  return h('button.dexa-line', { onclick: logScan }, h('b', `${scanName(last.source)} ${when}${last.fat != null ? ` · ${r1(last.fat)}%` : ''}`), h('span', what));
+  const chip = off == null ? h('span.dexa-chip.muted', 'not calibrated')
+    : Math.abs(off) < 0.5 ? h('span.dexa-chip', 'scale matches')
+      : h('span.dexa-chip', `scale ${off > 0 ? '+' : '−'}${Math.abs(r1(off))}% corrected`);
+  return h('button.dexa-row', { onclick: logScan, 'aria-label': `${scanName(last.source)} scan, ${when}. Add another` }, icon('target', 15), h('span', h('b', scanName(last.source)), ` ${when}${last.fat != null ? ` · ${r1(last.fat)}%` : ''}`), chip);
 }
 
 // ---------- BMI ----------
@@ -136,6 +136,8 @@ const heightM = () => (state.profile?.heightCm ? state.profile.heightCm / 100 : 
 export const bmiOf = (kg) => (heightM() && kg ? kg / heightM() ** 2 : null);
 const BMI_BANDS = [[18.5, 'under'], [25, 'in the healthy range'], [30, 'over'], [Infinity, 'well over']];
 const bmiWord = (b) => BMI_BANDS.find(([top]) => b < top)[1];
+// A word under the BMI tile (it only uses height and weight, so lifters often read high)
+const BMI_SHORT = (b) => (b < 18.5 ? 'Under' : b < 25 ? 'Healthy' : b < 30 ? 'Over' : 'Well over');
 
 /** Ask for height once (it's also the diet coach's). Takes 5'10", 70 (inches) or 178 (cm). */
 async function askHeight() {
@@ -153,7 +155,7 @@ async function askHeight() {
 function bmiTile(w) {
   const b = bmiOf(w?.kg);
   return h('button.tile.bmi-tile', { onclick: askHeight, 'aria-label': b ? `BMI ${b.toFixed(1)}. Tap to change your height.` : 'Add your height for BMI' },
-    h('div.tile-v', b ? b.toFixed(1) : '—'), h('div.tile-k', b ? 'BMI' : 'BMI: add height'));
+    h('div.tile-v', b ? b.toFixed(1) : '—'), h('div.tile-k', b ? 'BMI' : 'BMI: add height'), b ? h('div.tile-s', BMI_SHORT(b)) : null);
 }
 
 export function compSection() {
@@ -169,12 +171,12 @@ export function compSection() {
     h('div.section-head', h('h2.section-title', 'Body composition'), h('button.link', { onclick: addComp }, '+ Add')),
     list.length ? h('section.card',
       fat ? h('div.energy-top',
-        h('div', h('div.energy-v', `${Math.round(fatV * 10) / 10}`, h('span.orm-unit', '% fat')), h('div.energy-k', `${fmtDate(fat.ts, { month: 'short', day: 'numeric' })}${adjusted ? ` · scale said ${r1(fat.fat)}%` : isScan(fat) ? ` · ${scanName(fat.source)}` : ''}${goal ? ` · goal ${goal}%` : ''}`)),
+        h('div', h('div.energy-v', `${Math.round(fatV * 10) / 10}`, h('span.orm-unit', '% fat')),
+          h('div.energy-k', `${fmtDate(fat.ts, { month: 'short', day: 'numeric' })}${isScan(fat) ? ` · ${scanName(fat.source)}` : adjusted ? ' · corrected' : ''}${goal ? ` · goal ${goal}%` : ''}`),
+          since && since !== fat ? h('span.comp-change' + (fatV - fatOf(since) > 0 ? '.up' : ''), `${fatV - fatOf(since) > 0 ? '+' : '−'}${Math.abs(r1(fatV - fatOf(since)))}% in 30 days`) : null),
         lean && Math.abs(lean.ts - fat.ts) < 864e5 && (isScan(lean) || !adjusted) ? h('div.energy-goal', h('div.weight-change', `${bodyDisplay(lean.lean)} ${bodyUnit()}`), h('div.energy-k', 'lean mass'))
           : w ? h('div.energy-goal', h('div.weight-change', `${bodyDisplay(w.kg * (1 - fatV / 100))} ${bodyUnit()}`), h('div.energy-k', 'lean mass')) : null) : null,
-      since && fat && since !== fat ? h('p.fine', `${fatV - fatOf(since) > 0 ? '+' : ''}${r1(fatV - fatOf(since))}% body fat in the last 30 days.`) : null,
-      h('div.comp-grid', w ? bmiTile(w) : null, COMP.filter((c) => c.k !== 'fat' && !(c.k === 'lean' && fat)).map((c) => { const x = latest(list, c.k); return x ? h('div.tile', h('div.tile-v', showComp(c, x[c.k])), h('div.tile-k', c.label)) : null; })),
-      bmi ? h('p.fine', `BMI ${bmi.toFixed(1)} is ${bmiWord(bmi)}${/range/.test(bmiWord(bmi)) ? '' : ' the 18.5–25 range'}. It only uses height and weight, so muscular lifters often read high; body fat and lean mass say more.`) : null,
+      h('div.comp-grid', w ? bmiTile(w) : null, COMP.filter((c) => c.k !== 'fat' && !(c.k === 'lean' && fat)).map((c) => { const x = latest(list, c.k); return x ? h('div.tile', h('div.tile-v', c.mass ? [bodyDisplay(x[c.k]), h('small', ` ${bodyUnit()}`)] : [String(Math.round(x[c.k] * 10) / 10), h('small', '%')]), h('div.tile-k', c.label)) : null; })),
       scanLine())
       : [w ? h('section.card', h('div.comp-grid', bmiTile(w))) : null, h('button.card.empty-plan-row', { onclick: addComp }, icon('chart', 18), h('span', 'Add your body fat, a smart-scale reading or a DEXA scan'))],
   ];
