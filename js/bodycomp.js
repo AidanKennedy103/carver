@@ -158,28 +158,54 @@ function bmiTile(w) {
     h('div.tile-v', b ? b.toFixed(1) : '—'), h('div.tile-k', b ? 'BMI' : 'BMI: add height'), b ? h('div.tile-s', BMI_SHORT(b)) : null);
 }
 
-export function compSection() {
+/**
+ * The Body card: an even grid of tiles (body fat, lean mass, BMI, muscle, water, bone, photos)
+ * and your latest scan in one line. One "+ Add" covers a reading, a scan, a photo, or tape
+ * measurements (kept out of sight until someone goes looking).
+ * photos: { count, latest, open(), take() } from the Physical Metrics page.
+ */
+export function compSection({ photos: ph = null } = {}) {
   const list = comp();
   const fat = latest(list, 'fat');
   const w = latestWeight();
   const lean = latest(list, 'lean');
-  const bmi = bmiOf(w?.kg);
-  const goal = state.goals.bodyFat;
   const since = first30(list, 'fat');
-  const fatV = fat ? fatOf(fat) : null, adjusted = fat && !isScan(fat) && fatV !== fat.fat;
+  const fatV = fat ? fatOf(fat) : null;
+  const tile = (v, unitTxt, k, sub = null, opts = {}) => h((opts.onclick ? 'button' : 'div') + '.bt' + (opts.cls || ''), opts.onclick ? { onclick: opts.onclick } : {},
+    h('b.bt-v', v, unitTxt ? h('small', unitTxt) : null), h('span.bt-k', k), sub ? h('span.bt-s' + (opts.subCls || ''), sub) : null);
+  const tiles = [];
+  if (fat) {
+    const d = since && since !== fat ? fatV - fatOf(since) : null;
+    tiles.push(tile(String(Math.round(fatV * 10) / 10), '%', 'Body fat', d != null ? `${d > 0 ? '+' : '−'}${Math.abs(r1(d))}% · 30d` : fmtDate(fat.ts, { month: 'short', day: 'numeric' }), { subCls: d != null && d < 0 ? '.down' : '' }));
+    const leanKg = lean && Math.abs(lean.ts - fat.ts) < 864e5 ? lean.lean : w ? w.kg * (1 - fatV / 100) : null;
+    if (leanKg) tiles.push(tile(bodyDisplay(leanKg), ` ${bodyUnit()}`, 'Lean mass'));
+  } else tiles.push(tile('—', '', 'Body fat', 'Add a reading', { onclick: addComp, cls: '.add' }));
+  if (w) { const b = bmiOf(w.kg); tiles.push(tile(b ? b.toFixed(1) : '—', '', 'BMI', b ? BMI_SHORT(b) : 'Add height', { onclick: askHeight })); }
+  for (const c of COMP.filter((x) => ['muscle', 'water', 'bone'].includes(x.k))) {
+    const x = latest(list, c.k);
+    if (x) tiles.push(c.mass ? tile(bodyDisplay(x[c.k]), ` ${bodyUnit()}`, c.label) : tile(String(Math.round(x[c.k] * 10) / 10), '%', c.label));
+  }
+  if (ph) tiles.push(ph.count ? tile(String(ph.count), '', ph.count === 1 ? 'Photo' : 'Photos', `Latest ${fmtDate(ph.latest, { month: 'short', day: 'numeric' })}`, { onclick: ph.open })
+    : tile('+', '', 'Photo', 'Hidden till tapped', { onclick: ph.take, cls: '.add' }));
+  // Measurements, only once someone has turned them on
+  if (state.settings.measure) {
+    const ms = measures(), spots = state.settings.measureSpots || ['waist', 'chest', 'arms'];
+    for (const k of spots) { const x = latest(ms, k); if (x) tiles.push(tile(String(Math.round((imperial() ? x[k] / 2.54 : x[k]) * 10) / 10), ` ${lenUnit()}`, SPOTS.find((q) => q[0] === k)[1], null, { onclick: () => logMeasure(spots) })); }
+  }
   return [
-    h('div.section-head', h('h2.section-title', 'Body composition'), h('button.link', { onclick: addComp }, '+ Add')),
-    list.length ? h('section.card',
-      fat ? h('div.energy-top',
-        h('div', h('div.energy-v', `${Math.round(fatV * 10) / 10}`, h('span.orm-unit', '% fat')),
-          h('div.energy-k', `${fmtDate(fat.ts, { month: 'short', day: 'numeric' })}${isScan(fat) ? ` · ${scanName(fat.source)}` : adjusted ? ' · corrected' : ''}${goal ? ` · goal ${goal}%` : ''}`),
-          since && since !== fat ? h('span.comp-change' + (fatV - fatOf(since) > 0 ? '.up' : ''), `${fatV - fatOf(since) > 0 ? '+' : '−'}${Math.abs(r1(fatV - fatOf(since)))}% in 30 days`) : null),
-        lean && Math.abs(lean.ts - fat.ts) < 864e5 && (isScan(lean) || !adjusted) ? h('div.energy-goal', h('div.weight-change', `${bodyDisplay(lean.lean)} ${bodyUnit()}`), h('div.energy-k', 'lean mass'))
-          : w ? h('div.energy-goal', h('div.weight-change', `${bodyDisplay(w.kg * (1 - fatV / 100))} ${bodyUnit()}`), h('div.energy-k', 'lean mass')) : null) : null,
-      h('div.comp-grid', w ? bmiTile(w) : null, COMP.filter((c) => c.k !== 'fat' && !(c.k === 'lean' && fat)).map((c) => { const x = latest(list, c.k); return x ? h('div.tile', h('div.tile-v', c.mass ? [bodyDisplay(x[c.k]), h('small', ` ${bodyUnit()}`)] : [String(Math.round(x[c.k] * 10) / 10), h('small', '%')]), h('div.tile-k', c.label)) : null; })),
-      scanLine())
-      : [w ? h('section.card', h('div.comp-grid', bmiTile(w))) : null, h('button.card.empty-plan-row', { onclick: addComp }, icon('chart', 18), h('span', 'Add your body fat, a smart-scale reading or a DEXA scan'))],
+    h('div.section-head', h('h2.section-title', 'Body'), h('button.link', { onclick: () => addMenu(ph) }, '+ Add')),
+    h('section.card.body-card', h('div.bt-grid', tiles), list.length ? scanLine() : null),
   ];
+}
+
+/** Everything "+ Add" on the Body card can add. */
+function addMenu(ph) {
+  actionSheet('Add', [
+    { label: 'Body fat or smart-scale reading', onClick: logComp },
+    { label: 'DEXA, InBody or other scan', onClick: logScan },
+    ph ? { label: 'Progress photo', onClick: ph.take } : null,
+    { label: 'Tape measurements', onClick: () => { if (!state.settings.measure) commit((st) => { st.settings.measure = true; }); logMeasure(state.settings.measureSpots || ['waist', 'chest', 'arms']); } },
+  ].filter(Boolean));
 }
 
 function logComp() {

@@ -54,22 +54,8 @@ export function progressPage({ tab = false } = {}) {
           h('button.btn.gold', { onclick: logWeightSheet }, icon('plus', 18), 'Log weight'),
           h('button.btn.dark', { onclick: importSheet }, icon('scale', 18), 'Scale & Health'))),
 
-      compSection(),
-
-      // Progress photos
-      h('div.section-head', h('h2.section-title', 'Progress photos'), h('button.link', { onclick: takeProgressPhoto }, icon('plus', 16), 'Add')),
-      // Kept behind a tap: no faces (or bodies) springing out at you while you check your weight
-      pics.length
-        ? h('button.card.photo-gate', { onclick: () => push(allPhotosScreen) },
-          h('span.photo-gate-ico', icon('camera', 20)),
-          h('span.photo-gate-text', h('b', `${pics.length} progress photo${pics.length === 1 ? '' : 's'}`), h('span.muted', `Latest ${fmtDate(pics[0].ts, { month: 'short', day: 'numeric', ...(new Date(pics[0].ts).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) })} · tap to view`)),
-          h('span.photo-gate-go', '›'))
-        : h('button.card.empty-plan', { onclick: takeProgressPhoto },
-          h('div.empty-title', 'Take your first progress photo'),
-          h('div.empty-text', 'Same spot, same light, once a month. They stay hidden until you tap to view them.')),
-      pics.length && !account() ? h('p.fine', 'Photos stay on this phone unless you sign in. They aren’t in the data export.') : null,
-
-      measureSection(),
+      // Body: composition, BMI and progress photos (kept behind a tap) as one grid of tiles
+      compSection({ photos: { count: pics.length, latest: pics[0]?.ts, open: () => push(allPhotosScreen), take: takeProgressPhoto } }),
       monthlySection(),
       h('div.bottom-space'),
     );

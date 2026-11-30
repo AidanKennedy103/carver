@@ -2555,3 +2555,15 @@ span.coach-day.done { background: var(--gold-bg); color: var(--gold); }
 .metric-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .metric-chips::-webkit-scrollbar { display: none; }
 .metric-chips .chip { flex: none; }
+
+/* Body card: an even grid of tiles (rows fill the width, so an odd count never leaves a gap) */
+.bt-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.bt { flex: 1 1 calc(33.333% - 6px); min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 11px 12px; border-radius: 12px; background: var(--surface-2); text-align: left; color: var(--text); }
+.bt-v { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bt-v small { font-size: 12px; font-weight: 600; color: var(--muted); }
+.bt-k { font-size: 12px; color: var(--text-2); font-weight: 600; }
+.bt-s { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bt-s.down { color: #34c759; font-weight: 700; }
+.bt.add .bt-v { color: var(--gold); }
+.body-card .dexa-row { margin-top: 10px; }
+.dexa-row > span { text-align: left; }
