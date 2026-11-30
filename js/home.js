@@ -30,6 +30,18 @@ function greeting() {
   const hr = new Date().getHours();
   return hr < 5 ? 'Late night' : hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
 }
+/** With your name it drops the "Good" so it fits beside the buttons: "Morning, Aidan". */
+const hello = (name) => { if (!name) return greeting(); const g = greeting().replace(/^Good /, ''); return `${g[0].toUpperCase() + g.slice(1)}, ${name}`; };
+/** Shrink a title until it fits its line (down to 22px), rather than cutting it off. */
+function fitTitle(el) {
+  setTimeout(() => {   // once it's on the page
+    if (!el.isConnected) return;
+    el.style.fontSize = '';
+    let size = parseFloat(getComputedStyle(el).fontSize);
+    while (el.scrollWidth > el.clientWidth + 1 && size > 22) { size -= 1; el.style.fontSize = `${size}px`; }
+  }, 0);
+  return el;
+}
 
 export async function editName() {
   const n = await promptBox('Your name', state.profile.name, { placeholder: 'First name' });
@@ -580,7 +592,7 @@ export function homePage() {
     fill(body,
       h('header.home-head',
         // Just the greeting, in the top row like every other tab's title (the date was one line too many)
-        h('div.home-hello', h('h1.home-title', { 'aria-label': `${name ? `${greeting()}, ${name}` : greeting()}. ${fmtDate(Date.now(), { weekday: 'long', month: 'long', day: 'numeric' })}` }, name ? `${greeting()}, ${name}` : greeting())),
+        h('div.home-hello', fitTitle(h('h1.home-title', { 'aria-label': `${hello(name)}. ${fmtDate(Date.now(), { weekday: 'long', month: 'long', day: 'numeric' })}` }, hello(name)))),
         h('div.home-head-btns',
           goalsButton(),
           h('button.icon-btn', { onclick: openSettings, 'aria-label': 'Settings' }, icon('gear')))),

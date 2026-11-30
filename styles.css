@@ -2618,3 +2618,16 @@ span.coach-day.done { background: var(--gold-bg); color: var(--gold); }
 .home-title { margin: 0; font-size: 30px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .home-head .icon-btn { margin: 0 -8px 0 0; }
 @media (max-width: 380px) { .home-title { font-size: 26px; } }
+/* A little more breathing room (the last pass was too tight) */
+.home-head { padding: calc(var(--safe-top) + 10px) 0 16px; }
+.nav-row.top { padding: 10px 16px 10px; }
+.metrics-page .section-head { margin-top: 24px; margin-bottom: 10px; }
+.metrics-page .nav + .section-head { margin-top: 10px; }
+.metrics-page .bt { padding: 11px 12px; }
+.metrics-page .bt-grid { gap: 8px; }
+.metrics-page .body-card .dexa-row { margin-top: 12px; padding-top: 12px; }
+.metrics-page .month-card { gap: 12px; }
+.metrics-page .weight-card .btn-pair { margin-top: 12px; }
+.metrics-page .weight-card .fit-note { margin-top: 6px; }
+.weight-card .metric-bar { margin-bottom: 12px; }
+.weight-card .metric-now { margin-bottom: 6px; }
