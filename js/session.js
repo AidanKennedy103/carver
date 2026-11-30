@@ -309,14 +309,14 @@ function workoutScreen() {
       // Finish without the unticked sets, or throw the whole workout away (Undo brings it back)
       const pick = await new Promise((res) => actionSheet(`${unfinished} set${unfinished > 1 ? 's aren’t' : ' isn’t'} ticked off. Finish leaves ${unfinished > 1 ? 'them' : 'it'} out.`, [
         { label: 'Finish workout', onClick: () => res('finish') },
-        { label: 'Delete workout', danger: true, onClick: () => res('delete') },
+        { label: 'Discard workout', danger: true, onClick: () => res('delete') },
       ]));
       if (pick === 'delete') {
         const copy = structuredClone(w);
         stopRest();
         commit((s) => { s.active = null; });
         pop();
-        toast('Workout deleted', { action: 'Undo', onAction: () => { commit((s) => { s.active = copy; }); openWorkout(); } });
+        toast('Workout discarded', { action: 'Undo', onAction: () => { commit((s) => { s.active = copy; }); openWorkout(); } });
         return;
       }
       if (pick !== 'finish') return;
