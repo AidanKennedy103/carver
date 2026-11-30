@@ -106,7 +106,7 @@ export function push(build, { replace = false, animate = true } = {}) {
     screen.el.classList.add('enter');
     requestAnimationFrame(() => requestAnimationFrame(() => {
       screen.el.classList.remove('enter');
-      prev.el.classList.add('behind');
+      if (stack[stack.length - 1] === screen) prev.el.classList.add('behind');   // not if it was closed again already
     }));
   } else if (prev) prev.el.classList.add('behind');
   screen.onShow?.();

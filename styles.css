@@ -2520,5 +2520,6 @@ span.coach-day.done { background: var(--gold-bg); color: var(--gold); }
 @media (max-height: 700px) { .fx-ring { width: 150px; height: 150px; } .fx-ring.big { width: 190px; height: 190px; } .fx-ring-v { font-size: 36px; } .fx-ring.big .fx-ring-v { font-size: 50px; } .fx-name { font-size: 28px; } }
 .fx-next-set { font-weight: 500; color: var(--muted); }
 .fx-arrow { font-size: 20px; font-weight: 700; }
-.expand-btn { color: var(--gold); margin-right: 4px; }
-.live-expand { display: grid; place-items: center; width: 36px; height: 36px; margin: -8px -8px -8px 0; border-radius: 10px; color: var(--gold); background: var(--gold-bg); flex: none; }
+/* Gym mode: a clear square button beside Finish */
+.nav .expand-btn, .expand-btn { width: 36px; height: 34px; margin-right: 8px; border-radius: 10px; color: var(--gold); background: var(--gold-bg); box-shadow: inset 0 0 0 1px rgba(227, 176, 75, .45); display: grid; place-items: center; }
+.expand-btn:active { background: var(--gold-bg-2); }

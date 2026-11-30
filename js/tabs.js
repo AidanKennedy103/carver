@@ -3,7 +3,7 @@
 
 import { h, icon, push, depth, fmtDuration, navBar } from './ui.js';
 import { state, onChange, tabOn, shownTabs, TAB_LIST } from './store.js';
-import { openWorkout, restOver, openGymMode } from './session.js';
+import { openWorkout, restOver } from './session.js';
 
 const HOME = { id: 'home', label: 'Home', icon: 'home' };
 const MORE = { id: 'more', label: 'More', icon: 'more' };
@@ -27,9 +27,7 @@ const live = h('button.live-bar', { onclick: () => openWorkout() });
 export function initTabs(pageBuilders) {
   pages = pageBuilders;
   drawBar();
-  live.append(h('span.pulse'), h('span.live-text', h('b.live-name', ''), h('span.live-time', '')), h('span.live-go', 'Resume'),
-    h('span.live-expand', { role: 'button', 'aria-label': 'Gym mode: one set at a time', onclick: (e) => { e.stopPropagation(); openGymMode(); } }, icon('expand', 18)),
-    h('span.live-track', h('span.live-fill')));
+  live.append(h('span.pulse'), h('span.live-text', h('b.live-name', ''), h('span.live-time', '')), h('span.live-go', 'Resume'), h('span.live-track', h('span.live-fill')));
   document.body.append(live, bar);
 
   let saved = 'home';

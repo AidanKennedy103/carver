@@ -132,12 +132,6 @@ export function openWorkout() {
 
 // Gym mode opens on top of the workout screen (Back returns to it, and its Finish runs)
 let openFocus = null;
-/** Straight into gym mode, from anywhere (the workout bar's expand button). */
-export function openGymMode() {
-  if (!state.active) return;
-  openWorkout();
-  if (!state.active.past) openFocus?.();
-}
 
 function workoutScreen() {
   const w = state.active;
@@ -154,7 +148,7 @@ function workoutScreen() {
   const nav = navBar({
     back: true, backLabel: 'Hide',
     right: [
-      w.past ? null : h('button.icon-btn.expand-btn', { onclick: () => openFocus(), 'aria-label': 'Gym mode: one set at a time' }, icon('expand', 20)),
+      w.past ? null : h('button.icon-btn.expand-btn', { onclick: () => openFocus(), 'aria-label': 'Gym mode: one set at a time' }, icon('expand', 18)),
       h('button.btn.gold.small', { onclick: finish }, w.past ? 'Save' : 'Finish')].filter(Boolean),
   });
   nav.querySelector('.nav-title').textContent = w.past?.editOf ? 'Edit workout' : w.past ? 'Past workout' : 'Workout';
