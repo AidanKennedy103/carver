@@ -373,7 +373,7 @@ export function seriesChart(data, opts = {}) {
     const lane = h('div.schart-pins', { style: { width: `${(W / plotW) * 100}%` } });
     const close = () => { bubble?.remove(); bubble = null; lane.querySelector('.chart-pin.on')?.classList.remove('on'); };
     // Each pin goes over its nearest point; pins sharing a point (a scan and a photo in the same
-    // month, say) sit side by side instead of on top of each other
+    // month, say) stack one above the other instead of overlapping
     const placed = (opts.pins || []).filter((q) => q.x >= data[0].x - 3 * 864e5 && q.x <= data[n - 1].x + 3 * 864e5).map((pin) => {
       let best = 0;
       for (const q of pts) if (Math.abs(q.x - pin.x) < Math.abs(pts[best].x - pin.x)) best = q.i;
@@ -381,17 +381,18 @@ export function seriesChart(data, opts = {}) {
     });
     for (const { pin, best } of placed) {
       const mates = placed.filter((o) => o.best === best), k = mates.findIndex((o) => o.pin === pin);
-      const shift = (k - (mates.length - 1) / 2) * 24;
-      const left = `calc(${(pts[best].px / W) * 100}% + ${shift}px)`;
-      const btn = h('button.chart-pin', { style: { left }, 'aria-label': pin.label || 'Pinned item' }, pin.el);
+      const left = `${(pts[best].px / W) * 100}%`;
+      const btn = h('button.chart-pin', { style: { left, top: `${k * 24}px` }, 'aria-label': pin.label || 'Pinned item' }, pin.el);
       btn.onclick = () => {
         if (!pin.prompt) { pin.onClick(); return; }
         const same = btn.classList.contains('on'); close(); if (same) return;
-        bubble = h('button.pin-bubble', { style: { left }, onclick: (ev) => { ev.stopPropagation(); close(); pin.onClick(); } }, pin.prompt, h('span.pin-go', '›'));
+        bubble = h('button.pin-bubble', { style: { left, top: `${(k + 1) * 24}px` }, onclick: (ev) => { ev.stopPropagation(); close(); pin.onClick(); } }, pin.prompt, h('span.pin-go', '›'));
         btn.classList.add('on'); lane.append(bubble);
       };
       lane.append(btn);
     }
+    // the lane grows to fit the tallest stack
+    lane.style.height = `${Math.max(1, ...placed.map((o) => placed.filter((q) => q.best === o.best).length)) * 24 - 2}px`;
     const left = scroller.scrollLeft;
     fill(scroller, lane.childElementCount ? lane : null, svg);
     scroller.scrollLeft = left;
