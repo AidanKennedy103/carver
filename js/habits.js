@@ -108,7 +108,7 @@ let shownDay = null, shownAt = 0;
 const BACK_DAYS = 30;
 
 /** The Daily goals card on Home: today's sliders (step back with ‹ to fill in a day you forgot),
- *  plus yesterday's unfinished ones until 8 am. */
+ *  just for the day shown. */
 export function habitsCard(onEdit) {
   const list = habits();
   if (!list.length) return null;
@@ -120,8 +120,7 @@ export function habitsCard(onEdit) {
   const dayWord = (k) => (k === today ? 'Today' : k === yesterday ? 'Yesterday' : fmtDate(new Date(k + 'T12:00').getTime(), { weekday: 'short', month: 'short', day: 'numeric' }));
   function draw() {
     const day = shownDay, isToday = day === today;
-    const early = isToday && new Date().getHours() < 8;
-    const late = early ? list.filter((g) => habitStart(g) <= yesterday && !isDone(g, yesterday)) : [];
+    // Only the day you're looking at (yesterday's no longer carry over into the morning; use ‹ to go back)
     const shown = list.filter((g) => habitStart(g) <= day);
     fill(box,
       h('div.section-head', h('h2.section-title', 'Daily goals'), h('button.link.small', { onclick: onEdit }, 'Edit')),
@@ -130,10 +129,8 @@ export function habitsCard(onEdit) {
         h('button.hday-label' + (isToday ? '' : '.past'), { onclick: () => { if (!isToday) { shownDay = today; draw(); } } }, dayWord(day), isToday ? null : h('span.hday-back', 'Back to today')),
         h('button.hday-arrow.fwd', { 'aria-label': 'Next day', disabled: isToday, onclick: () => go(1) }, icon('back', 18))),
       h('section.card.habits',
-        late.map((g) => habitSlider(g, yesterday, { tag: 'yesterday' })),
         shown.map((g) => habitSlider(g, day))),
-      late.length ? h('p.fine', 'Finish yesterday’s before 8 am, or your groups see it as missed.')
-        : isToday ? null
+      isToday ? null
           : h('p.fine.hday-tip', `Ticking off ${dayWord(day).toLowerCase() === 'yesterday' ? 'yesterday' : dayWord(day)}. Slide any you did that day.`),
     );
   }
