@@ -2684,3 +2684,13 @@ body { letter-spacing: 0; }
 .btn { white-space: nowrap; }
 .btn-pair .btn { padding: 0 12px; font-size: 15px; gap: 6px; min-width: 0; }
 .home-title, .home-title[style] { font-size: 30px; }
+
+/* Light mode: done sets and finished exercises are easy to see */
+:root[data-theme="light"] .set-row.done { background: rgba(200, 150, 43, .2); }
+:root[data-theme="light"] .set-row.done .set-input, :root[data-theme="light"] .set-row.done .prev { color: #7a5612; font-weight: 600; }
+:root[data-theme="light"] .set-check { background: #e9e9ee; color: #b4b4bb; }
+:root[data-theme="light"] .set-check.on { background: var(--gold); color: #fff; box-shadow: 0 2px 6px rgba(200, 150, 43, .35); }
+:root[data-theme="light"] .ex-card.complete { border: 2px solid var(--gold); background: #fffaf0; }
+:root[data-theme="light"] .ex-card.complete .ex-title { color: #7a5612; }
+/* A finished exercise says so beside its name (both themes) */
+.ex-card.complete .ex-title::after { content: '✓ Done'; margin-left: 8px; font-size: 12px; font-weight: 700; color: var(--on-gold); background: var(--gold); padding: 2px 7px; border-radius: 6px; vertical-align: 2px; }
