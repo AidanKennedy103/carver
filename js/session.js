@@ -223,6 +223,8 @@ function workoutScreen() {
         h('div.stat', h('span.stat-k', 'Sets'), setsEl),
         h('div.live-progress', progress)),
       w.timer ? timerEl : null,
+      // Gym mode: one set at a time with big buttons (only while you're working out)
+      !w.past && w.exercises.length ? h('button.btn.dark.wide.gym-mode-btn', { onclick: () => import('./focus.js').then((m) => push(() => m.focusScreen({ finish, onClose: () => { draw(); drawRest(); } }))) }, icon('target', 17), 'Gym mode', h('span.gym-mode-sub', 'one set at a time')) : null,
       w.exercises.length ? null : h('div.empty',
         h('div.empty-icon', icon('dumbbell', 40)),
         h('div.empty-title', w.past ? 'What did you do?' : 'Freestyle workout'),
