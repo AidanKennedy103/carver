@@ -63,8 +63,12 @@ export function openSetup({ replay = false } = {}) {
   const el = h('div.setup', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Set up Carver' });
   document.body.append(el);
   requestAnimationFrame(() => el.classList.add('in'));
+  // When the keyboard opens, the screen shrinks to the space above it, so Next stays in reach
+  const vv = window.visualViewport;
+  const fit = () => { if (!vv) return; el.style.bottom = 'auto'; el.style.top = `${vv.offsetTop}px`; el.style.height = `${vv.height}px`; };
+  vv?.addEventListener('resize', fit); vv?.addEventListener('scroll', fit); fit();
 
-  const close = () => { el.classList.remove('in'); setTimeout(() => el.remove(), 250); };
+  const close = () => { vv?.removeEventListener('resize', fit); vv?.removeEventListener('scroll', fit); el.classList.remove('in'); setTimeout(() => el.remove(), 250); };
   const skip = () => {
     if (!replay) commit((s) => { delete s.settings.needsSetup; });
     close();
@@ -81,8 +85,8 @@ export function openSetup({ replay = false } = {}) {
       s.settings.home = d.home;
       s.goals.aim = d.aim;
       s.goals.workoutsPerWeek = d.perWeek;
-      if (d.foodGoals && d.kcal) s.goals.kcal = d.kcal;
-      if (d.foodGoals && d.protein) s.goals.p = d.protein;
+      if (d.foodGoals && d.kcal >= 1000 && d.kcal <= 6000) s.goals.kcal = d.kcal;
+      if (d.foodGoals && d.protein >= 30 && d.protein <= 400) s.goals.p = d.protein;
       delete s.settings.needsSetup;
     });
     close();
@@ -108,14 +112,15 @@ export function openSetup({ replay = false } = {}) {
     } }, `${val}${suffix || ''}`),
     h('button', { 'aria-label': 'More', onclick: () => { set(Math.min(max, val + step)); draw(); } }, '+'));
 
-  // An optional number: "Add" until you tap it and type one (clear it to go back to none)
-  const optional = (val, set, { min, max, suffix = '', label }) => h('button.setup-opt' + (val ? '' : '.empty'), { onclick: async () => {
-    const raw = await promptBox(label, val ? String(val) : '', { inputmode: 'numeric', placeholder: 'Optional' });
-    if (raw == null) return;
-    if (raw.trim() === '') { set(null); draw(); return; }
-    const v = parseInt(raw, 10);
-    if (v >= min && v <= max) { set(v); draw(); } else toast(`Between ${min} and ${max}`);
-  } }, val ? `${val}${suffix}` : 'Add');
+  // A number you type right in the row (blank is fine)
+  const optional = (val, set, { min, max, suffix = '', label }) => h('span.setup-num',
+    h('input.setup-num-in', {
+      type: 'text', inputmode: 'numeric', enterkeyhint: 'done', value: val ?? '', placeholder: '—', 'aria-label': label,
+      oninput: (e) => { const v = parseInt(e.target.value.replace(/\D/g, ''), 10); set(Number.isFinite(v) ? v : null); },
+      onblur: (e) => { const v = parseInt(e.target.value, 10); if (Number.isFinite(v) && (v < min || v > max)) toast(`${label}: between ${min} and ${max}`); },
+      onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); },
+    }),
+    h('span.setup-num-unit', suffix.trim() || 'kcal'));
 
   const pages = {
     welcome: () => [

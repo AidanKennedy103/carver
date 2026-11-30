@@ -2694,3 +2694,8 @@ body { letter-spacing: 0; }
 :root[data-theme="light"] .ex-card.complete .ex-title { color: #7a5612; }
 /* A finished exercise says so beside its name (both themes) */
 .ex-card.complete .ex-title::after { content: '✓ Done'; margin-left: 8px; font-size: 12px; font-weight: 700; color: var(--on-gold); background: var(--gold); padding: 2px 7px; border-radius: 6px; vertical-align: 2px; }
+/* Setup: calories and protein typed right in the row */
+.setup-num { display: inline-flex; align-items: center; gap: 6px; }
+.setup-num-in { width: 84px; height: 34px; border: 0; border-radius: 9px; background: var(--surface-3); color: var(--text); font: inherit; font-weight: 700; font-size: 16px; text-align: right; padding: 0 10px; }
+.setup-num-in:focus { outline: 2px solid var(--gold); }
+.setup-num-unit { font-size: 13px; color: var(--muted); min-width: 30px; }
