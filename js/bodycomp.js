@@ -121,13 +121,13 @@ function addComp() {
 function scanLine() {
   const list = scans();
   const last = list[list.length - 1] || comp().filter(isScan).pop();
-  if (!last) return h('button.dexa-row.empty', { onclick: logScan }, icon('target', 15), h('span', 'Calibrate with a DEXA scan'), h('span.dexa-go', '›'));
+  if (!last) return h('button.dexa-row.empty', { onclick: logScan }, icon('target', 15), h('span.dexa-text', 'Calibrate with a DEXA scan'), h('span.dexa-go', '›'));
   const when = fmtDate(last.ts, { month: 'short', day: 'numeric', ...(new Date(last.ts).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
   const off = last.offset;
   const chip = off == null ? h('span.dexa-chip.muted', 'not calibrated')
     : Math.abs(off) < 0.5 ? h('span.dexa-chip', 'scale matches')
       : h('span.dexa-chip', `scale ${off > 0 ? '+' : '−'}${Math.abs(r1(off))}% corrected`);
-  return h('button.dexa-row', { onclick: logScan, 'aria-label': `${scanName(last.source)} scan, ${when}. Add another` }, icon('target', 15), h('span', h('b', scanName(last.source)), ` ${when}${last.fat != null ? ` · ${r1(last.fat)}%` : ''}`), chip);
+  return h('button.dexa-row', { onclick: logScan, 'aria-label': `${scanName(last.source)} scan, ${when}. Add another` }, icon('target', 15), h('span.dexa-text', h('b', scanName(last.source)), ` ${when}${last.fat != null ? ` · ${r1(last.fat)}%` : ''}`), chip);
 }
 
 // ---------- BMI ----------

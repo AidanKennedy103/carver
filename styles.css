@@ -2530,7 +2530,8 @@ span.coach-day.done { background: var(--gold-bg); color: var(--gold); }
 .tile-s { font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.25; }
 .dexa-row { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--text-2); text-align: left; }
 .dexa-row > svg { color: var(--gold); flex: none; }
-.dexa-row > span:nth-of-type(1) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dexa-row .dexa-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.dexa-row > .icon { color: var(--gold); flex: none; }
 .dexa-row.empty { color: var(--gold); font-weight: 600; }
 .dexa-go { flex: 0 0 auto !important; color: var(--faint); font-size: 18px; }
 .dexa-chip { flex: none; font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 8px; background: var(--gold-bg); color: var(--gold); }
@@ -2567,3 +2568,9 @@ span.coach-day.done { background: var(--gold-bg); color: var(--gold); }
 .bt.add .bt-v { color: var(--gold); }
 .body-card .dexa-row { margin-top: 10px; }
 .dexa-row > span { text-align: left; }
+
+.month-card .bt-grid { width: 100%; }
+.bt.down .bt-v { color: #34c759; }
+.bt.gold .bt-v { color: var(--gold); }
+.mo-links { display: flex; justify-content: space-between; width: 100%; margin-top: 2px; }
+.mo-links .mo-more { margin-top: 0; }

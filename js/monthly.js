@@ -161,27 +161,18 @@ export function monthlySection() {
   for (let k = prevMonth(key), i = 0; i < 12; k = prevMonth(k), i++) if (recap(k).hasData) past.push(k);
   return [
     h('div.section-head', h('h2.section-title', monthName(key)), h('button.link', { onclick: () => setGoalsSheet(key) }, goals.length ? 'Edit goals' : 'Set goals')),
-    monthSoFar(key, goals),
-    past.length ? h('div.section-head', h('h2.section-title', 'Monthly recaps')) : null,
-    past.length ? h('section.card.list-card', past.map((k) => {
-      const r = recap(k);
-      return h('button.food-line', { onclick: () => push(() => recapScreen(k)) },
-        h('span.food-ico', icon('calendar', 18)),
-        h('span.food-text', h('span.food-name', monthName(k, { month: 'long', year: 'numeric' })),
-          h('span.food-sub', [r.workouts && `${r.workouts} workouts`, r.prs.length && `${r.prs.length} PRs`, r.weight && signed(r.weight.to - r.weight.from)].filter(Boolean).join(' · ') || 'Some data')),
-        state.monthly[k]?.seen ? null : h('span.dot-new'));
-    })) : null,
+    monthSoFar(key, goals, past),
   ];
 }
 
 /** The month so far, as numbers: weight and body fat change, workouts, PRs, food. */
-function monthSoFar(key, goals) {
+function monthSoFar(key, goals, past = []) {
   const r = recap(key);
   const a = monthStart(key), b = monthEnd(key);
   const comp = (state.body.comp || []).filter((c) => c.fat != null && c.ts >= a && c.ts < b);
   const fatD = comp.length >= 2 ? fatOf(comp[comp.length - 1]) - fatOf(comp[0]) : null;
   const one = (v) => Math.round(v * 10) / 10;
-  const tile = (v, k, tone = '') => h('div.mo-tile' + tone, h('b', v), h('span', k));
+  const tile = (v, k, tone = '') => h('div.bt' + tone, h('b.bt-v', v), h('span.bt-k', k));
   const tiles = [
     r.weight ? tile(signed(r.weight.to - r.weight.from), 'Weight', r.weight.to - r.weight.from < 0 ? '.down' : '') : null,
     fatD != null ? tile(`${fatD > 0 ? '+' : fatD < 0 ? '−' : '±'}${Math.abs(one(fatD))}%`, 'Body fat', fatD < 0 ? '.down' : '') : null,
@@ -190,13 +181,29 @@ function monthSoFar(key, goals) {
     r.food ? tile(fmtNum(Math.round(r.food.kcal)), 'Avg kcal') : null,
     r.food ? tile(`${r.food.proteinDays}/${r.food.days}`, 'Protein days') : null,
     r.cardio ? tile(String(r.cardio.n), 'Cardio') : null,
-  ].filter(Boolean);
+  ].filter(Boolean).slice(0, 6);
   const left = Math.round((b - Date.now()) / 864e5);
   return h('section.card.month-card',
     h('div.mo-head', h('span', `${new Date().getDate()} days in · ${left > 1 ? `${left} days to go` : left === 1 ? '1 day to go' : 'last day'}`),
       goals.length ? h('span.mo-goals', goals.join(' · ')) : null),
-    r.hasData ? h('div.mo-grid', tiles) : h('p.fine', 'Nothing logged yet this month.'),
-    h('button.link.mo-more', { onclick: () => push(() => recapScreen(key)) }, 'Full recap', icon('back', 14)));
+    r.hasData ? h('div.bt-grid', tiles) : h('p.fine', 'Nothing logged yet this month.'),
+    h('div.mo-links',
+      h('button.link.mo-more', { onclick: () => push(() => recapScreen(key)) }, 'Full recap', icon('back', 14)),
+      past.length ? h('button.link.mo-more', { onclick: () => push(() => pastScreen(past)) }, 'Past months', past.some((k) => !state.monthly[k]?.seen) ? h('span.dot-new') : null, icon('back', 14)) : null));
+}
+
+/** Every month with something in it, newest first; tap one for its recap. */
+function pastScreen(past) {
+  const el = h('div.page', navBar({ title: 'Past months', backLabel: 'Back' }),
+    h('div.scroll-body', h('section.card.list-card', past.map((k) => {
+      const r = recap(k);
+      return h('button.food-line', { onclick: () => push(() => recapScreen(k)) },
+        h('span.food-ico', icon('calendar', 18)),
+        h('span.food-text', h('span.food-name', monthName(k, { month: 'long', year: 'numeric' })),
+          h('span.food-sub', [r.workouts && `${r.workouts} workouts`, r.prs.length && `${r.prs.length} PRs`, r.weight && signed(r.weight.to - r.weight.from)].filter(Boolean).join(' · ') || 'Some data')),
+        state.monthly[k]?.seen ? null : h('span.dot-new'));
+    })), h('div.bottom-space')));
+  return { el };
 }
 
 /** Home: nudges for the month (goals, photo, last month's recap). Each is { text, sub, action }. */
