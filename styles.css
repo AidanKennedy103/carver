@@ -34,7 +34,7 @@
   --radius: 16px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: min(env(safe-area-inset-bottom, 0px), 34px);   /* iOS over-reports it in light mode (dark status bar text); no iPhone needs more than 34 */
-  --font: "Space Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --font: "Chakra Petch", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   color-scheme: dark;
 }
 
@@ -2656,10 +2656,10 @@ span.coach-day.done { background: var(--gold-bg); color: var(--gold); }
 :root[data-theme="light"] .schart-dot.scan, :root[data-theme="light"] .scan-dot { fill: #1d9bd1; background: #1d9bd1; }
 :root[data-theme="light"] .schart-scan, :root[data-theme="light"] .scan-tag, :root[data-theme="light"] .pin-scan { fill: #1688bd; color: #1688bd; }
 
-/* ---------- Space Mono: nothing gets cut off ----------
-   It's wider than the iPhone font, so text that used to fit on one line with "…" now wraps
+/* ---------- Nothing gets cut off ----------
+   Carver's font is wider than the iPhone font, so text that used to fit on one line with "…" now wraps
    onto a second line instead, big numbers are a touch smaller, and titles shrink to fit. */
-body { letter-spacing: -0.02em; }
+body { letter-spacing: 0; }
 .rest-label, .live-name, .orm-name, .food-name, .ring-val, .today-v, .ex-meta .ex-helps, .slide-label b,
 .plan-row .plan-name, .plan-row .plan-meta, .hist-row .hist-ex, .board-name b, .board-name span, .wl-name, .copy-name,
 .start-sub, .group-card-last, .widget-label, .pod-name, .pgfx:not(.wide) .pgfx-sub, .gtile-name, .gtile-sub, .bb-wk-name,
@@ -2680,6 +2680,6 @@ body { letter-spacing: -0.02em; }
 .fx-val b { font-size: 24px; }
 .ex-meta > button { white-space: nowrap; flex: none; }
 .ex-meta .ex-helps { flex: 1; }
-/* Buttons never break onto two lines (Space Mono is wide): a little less padding and size in pairs */
+/* Buttons never break onto two lines: a little less padding and size in pairs */
 .btn { white-space: nowrap; }
 .btn-pair .btn { padding: 0 12px; font-size: 15px; gap: 6px; min-width: 0; }
