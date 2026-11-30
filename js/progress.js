@@ -52,7 +52,7 @@ export function progressPage({ tab = false } = {}) {
         metricChart(trend(), { pins: () => photos().map((p) => ({ x: p.ts, label: `Progress photo, ${fmtDate(p.ts, { month: 'short', day: 'numeric' })}`, prompt: `View progress pic from ${fmtDate(p.ts, { month: 'short', day: 'numeric', ...(new Date(p.ts).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) })}`, el: icon('camera', 13), onClick: () => push(() => photoScreen(p.id)) })) }),
         h('div.btn-pair',
           h('button.btn.gold', { onclick: logWeightSheet }, icon('plus', 18), 'Log weight'),
-          h('button.btn.dark', { onclick: importSheet }, icon('scale', 18), 'Scale & Health'))),
+          h('button.btn.dark', { onclick: importSheet, 'aria-label': 'Sync from your scale or Apple Health' }, icon('scale', 18), 'Sync'))),
 
       // Body: composition, BMI and progress photos (kept behind a tap) as one grid of tiles
       compSection({ photos: { count: pics.length, latest: pics[0]?.ts, open: () => push(allPhotosScreen), take: takeProgressPhoto } }),

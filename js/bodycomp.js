@@ -325,12 +325,15 @@ export function metricChart(trendPts, { pins = null } = {}) {
     showNow(null);
 
     fill(wrap,
-      list.length > 1 ? h('div.chips.tight.metric-chips', list.map((x) => h('button.chip' + (x.k === k ? '.on' : ''), { onclick: () => { state.settings.bodyMetric = x.k; commit(); } }, x.label))) : null,
-      h('div.segment.metric-range.top', VIEWS.map(([v, l]) => h('button' + (v === view ? '.on' : ''), { onclick: () => { state.settings.bodyView = v; commit(); } }, l))),
-      h('div.metric-now', nowV, h('span', ` ${m.unit}`), nowS, nowDel),
-      k === 'weight' && weightGoalText() ? h('div.metric-goal', icon('target', 13), weightGoalText()) : null,
+      // One line of controls: what the chart shows (Weight ▾) and over how long
+      h('div.metric-bar',
+        list.length > 1 ? h('button.metric-pick', { onclick: () => actionSheet('Show', list.map((x) => ({ label: (x.k === k ? '✓ ' : '') + x.label, onClick: () => { state.settings.bodyMetric = x.k; commit(); } }))) }, m.label, h('span.metric-caret', '▾'))
+          : h('span.metric-pick.static', m.label),
+        h('div.segment.metric-range.small', VIEWS.map(([v, l]) => h('button' + (v === view ? '.on' : ''), { onclick: () => { state.settings.bodyView = v; commit(); } }, l)))),
+      h('div.metric-now', nowV, h('span', ` ${m.unit}`), nowS, nowDel,
+        k === 'weight' && weightGoalText() ? h('span.metric-goal', icon('target', 12), weightGoalText().replace(/ · goal.*/, '')) : null),
       seriesChart(data, {
-        per: view === 'year' ? 8 : 7, labels: view !== 'year' || data.length <= 8, goal: goalKg ? m.show(goalKg) : null,
+        per: view === 'year' ? 8 : 7, height: 300, labels: view !== 'year' || data.length <= 8, goal: goalKg ? m.show(goalKg) : null,
         minSpan: m.weighIns ? ({ week: 4, month: 6, year: 12 }[view] / (bodyUnit() === 'lb' ? 1 : 2.2)) : 0, fmtY: fmtV, label: `${m.label} over time`,
         fmtX: (t) => new Date(t).toLocaleDateString(undefined, gran === 'month' ? { month: 'short' } : { month: 'numeric', day: 'numeric' }),
         onSelect: showNow, pins: pins ? pins() : [],

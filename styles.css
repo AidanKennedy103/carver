@@ -2577,3 +2577,19 @@ span.coach-day.done { background: var(--gold-bg); color: var(--gold); }
 /* Body tiles: centred, with the date under each */
 .body-card .bt { align-items: center; text-align: center; }
 .month-card .bt { align-items: center; text-align: center; }
+
+/* Weight card, compact: one line of controls, the number and goal on one line, no extra gaps */
+.weight-card { padding-top: 12px; }
+.weight-card .metric-chart { margin-top: 0; }
+.metric-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.metric-pick { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 10px; background: var(--gold-bg); color: var(--gold); font-weight: 700; font-size: 14px; flex: none; }
+.metric-pick.static { background: none; padding: 0; color: var(--text); }
+.metric-caret { font-size: 11px; opacity: .8; }
+.metric-range.small { flex: 0 1 auto; margin: 0; }
+.metric-range.small button { padding: 6px 12px; font-size: 13px; }
+.weight-card .metric-now { margin: 0 0 2px; display: block; }
+.metric-now .metric-goal { float: right; margin: 6px 0 0; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+.metric-now .metric-goal svg { color: var(--gold); }
+.weight-card .schart { margin-top: 0; }
+.weight-card .fit-note { margin: 4px 0 0; }
+.weight-card .btn-pair { margin-top: 10px; }
