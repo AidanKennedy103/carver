@@ -235,7 +235,7 @@ export function compSection({ photos: ph = null } = {}) {
   }
   return [
     h('div.section-head', h('h2.section-title', 'Body'), h('button.link', { onclick: () => addMenu(ph) }, '+ Add')),
-    h('section.card.body-card', h('div.bt-grid', tiles), list.length ? scanLine() : null),
+    h('section.card.body-card', h('div.bt-grid', tiles)),
   ];
 }
 
@@ -346,9 +346,12 @@ export function metricChart(trendPts, { pins = null, only = null } = {}) {
     const goalKg = k === 'weight' && state.goals.weight ? state.goals.weight : null;
 
     // The number up top: the latest, or the point you tapped
-    const nowV = h('b'), nowS = h('span.metric-d'), nowDel = h('span.metric-del');
+    const nowV = h('b'), nowS = h('span.metric-d'), nowDel = h('span.metric-del'), nowNote = h('div.scan-note');
     const showNow = (p) => {
       // A single weigh-in you tapped can be deleted right here (a reading that's way off, say)
+      // Tapped a scan's dot: say what it is (and open the details)
+      const sc = p?.scan ? comp().filter(isScan).sort((a, b) => Math.abs(a.ts - p.x) - Math.abs(b.ts - p.x))[0] : null;
+      fill(nowNote, sc ? h('button.scan-key', { onclick: () => scanInfo(sc) }, h('i.scan-dot'), h('span', h('b', `${p.scan} scan`), ': the most accurate reading. Your scale’s numbers are corrected to match it.'), h('span.dexa-go', '›')) : null);
       fill(nowDel, p && p.id && m.weighIns && (p.n || 1) === 1 ? h('button.metric-del-btn', { onclick: async () => {
         if (!(await confirmBox(`Delete the ${fmtV(p.y)} ${m.unit} weigh-in?`, fmtDate(p.x, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }), { ok: 'Delete', danger: true }))) return;
         deleteWeight(p.id); toast('Weigh-in deleted');
@@ -379,7 +382,7 @@ export function metricChart(trendPts, { pins = null, only = null } = {}) {
         onSelect: showNow, pins: pins ? pins() : [],
       }),
       m.weighIns ? fitNote(recent.length > 2 ? recent : all, m.unit) : null,
-      data.some((p) => p.scan) ? h('button.scan-key', { onclick: () => scanInfo(scans().pop() || comp().filter(isScan).pop()) }, h('i.scan-dot'), h('span', h('b', `${data.find((p) => p.scan).scan} scan`), ': the most accurate reading. Your scale’s numbers are corrected to match it.'), h('span.dexa-go', '›')) : null);
+      nowNote);
   }
   draw();
   return wrap;

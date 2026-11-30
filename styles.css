@@ -2680,3 +2680,6 @@ body { letter-spacing: -0.02em; }
 .fx-val b { font-size: 24px; }
 .ex-meta > button { white-space: nowrap; flex: none; }
 .ex-meta .ex-helps { flex: 1; }
+/* Buttons never break onto two lines (Space Mono is wide): a little less padding and size in pairs */
+.btn { white-space: nowrap; }
+.btn-pair .btn { padding: 0 12px; font-size: 15px; gap: 6px; min-width: 0; }
