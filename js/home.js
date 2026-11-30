@@ -579,9 +579,8 @@ export function homePage() {
 
     fill(body,
       h('header.home-head',
-        h('div.home-hello',
-          h('div.home-date', fmtDate(Date.now(), { weekday: 'long', month: 'short', day: 'numeric' })),
-          h('h1.home-title', name ? `${greeting()}, ${name}` : greeting())),
+        // Just the greeting, in the top row like every other tab's title (the date was one line too many)
+        h('div.home-hello', h('h1.home-title', { 'aria-label': `${name ? `${greeting()}, ${name}` : greeting()}. ${fmtDate(Date.now(), { weekday: 'long', month: 'long', day: 'numeric' })}` }, name ? `${greeting()}, ${name}` : greeting())),
         h('div.home-head-btns',
           goalsButton(),
           h('button.icon-btn', { onclick: openSettings, 'aria-label': 'Settings' }, icon('gear')))),

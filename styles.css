@@ -2612,3 +2612,9 @@ span.coach-day.done { background: var(--gold-bg); color: var(--gold); }
 .nav-row.top .nav-right { flex: none; }
 .nav-pill { padding: 0 16px 6px; }
 .metrics-page .nav + .section-head { margin-top: 6px; }
+/* Home: one line up top, level with Goals (matches the other tabs) */
+.home-head { align-items: center; padding: calc(var(--safe-top) + 6px) 0 8px; }
+.home-hello { min-width: 0; }
+.home-title { margin: 0; font-size: 30px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-head .icon-btn { margin: 0 -8px 0 0; }
+@media (max-width: 380px) { .home-title { font-size: 26px; } }
