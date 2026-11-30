@@ -171,26 +171,27 @@ export function compSection({ photos: ph = null } = {}) {
   const lean = latest(list, 'lean');
   const since = first30(list, 'fat');
   const fatV = fat ? fatOf(fat) : null;
+  // Under every tile: the day it's from (the year too, if it isn't this one)
+  const day = (ts) => fmtDate(ts, { month: 'short', day: 'numeric', ...(new Date(ts).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
   const tile = (v, unitTxt, k, sub = null, opts = {}) => h((opts.onclick ? 'button' : 'div') + '.bt' + (opts.cls || ''), opts.onclick ? { onclick: opts.onclick } : {},
     h('b.bt-v', v, unitTxt ? h('small', unitTxt) : null), h('span.bt-k', k), sub ? h('span.bt-s' + (opts.subCls || ''), sub) : null);
   const tiles = [];
   if (fat) {
-    const d = since && since !== fat ? fatV - fatOf(since) : null;
-    tiles.push(tile(String(Math.round(fatV * 10) / 10), '%', 'Body fat', d != null ? `${d > 0 ? '+' : '−'}${Math.abs(r1(d))}% · 30d` : fmtDate(fat.ts, { month: 'short', day: 'numeric' }), { subCls: d != null && d < 0 ? '.down' : '' }));
+    tiles.push(tile(String(Math.round(fatV * 10) / 10), '%', 'Body fat', day(fat.ts)));
     const leanKg = lean && Math.abs(lean.ts - fat.ts) < 864e5 ? lean.lean : w ? w.kg * (1 - fatV / 100) : null;
-    if (leanKg) tiles.push(tile(bodyDisplay(leanKg), ` ${bodyUnit()}`, 'Lean mass'));
+    if (leanKg) tiles.push(tile(bodyDisplay(leanKg), ` ${bodyUnit()}`, 'Lean mass', day(lean && Math.abs(lean.ts - fat.ts) < 864e5 ? lean.ts : fat.ts)));
   } else tiles.push(tile('—', '', 'Body fat', 'Add a reading', { onclick: addComp, cls: '.add' }));
-  if (w) { const b = bmiOf(w.kg); tiles.push(tile(b ? b.toFixed(1) : '—', '', 'BMI', b ? BMI_SHORT(b) : 'Add height', { onclick: askHeight })); }
+  if (w) { const b = bmiOf(w.kg); tiles.push(tile(b ? b.toFixed(1) : '—', '', 'BMI', b ? day(w.ts) : 'Add height', { onclick: askHeight })); }
   for (const c of COMP.filter((x) => ['muscle', 'water', 'bone'].includes(x.k))) {
     const x = latest(list, c.k);
-    if (x) tiles.push(c.mass ? tile(bodyDisplay(x[c.k]), ` ${bodyUnit()}`, c.label) : tile(String(Math.round(x[c.k] * 10) / 10), '%', c.label));
+    if (x) tiles.push(c.mass ? tile(bodyDisplay(x[c.k]), ` ${bodyUnit()}`, c.label, day(x.ts)) : tile(String(Math.round(x[c.k] * 10) / 10), '%', c.label, day(x.ts)));
   }
-  if (ph) tiles.push(ph.count ? tile(String(ph.count), '', ph.count === 1 ? 'Photo' : 'Photos', `Latest ${fmtDate(ph.latest, { month: 'short', day: 'numeric' })}`, { onclick: ph.open })
+  if (ph) tiles.push(ph.count ? tile(String(ph.count), '', ph.count === 1 ? 'Photo' : 'Photos', day(ph.latest), { onclick: ph.open })
     : tile('+', '', 'Photo', 'Hidden till tapped', { onclick: ph.take, cls: '.add' }));
   // Measurements, only once someone has turned them on
   if (state.settings.measure) {
     const ms = measures(), spots = state.settings.measureSpots || ['waist', 'chest', 'arms'];
-    for (const k of spots) { const x = latest(ms, k); if (x) tiles.push(tile(String(Math.round((imperial() ? x[k] / 2.54 : x[k]) * 10) / 10), ` ${lenUnit()}`, SPOTS.find((q) => q[0] === k)[1], null, { onclick: () => logMeasure(spots) })); }
+    for (const k of spots) { const x = latest(ms, k); if (x) tiles.push(tile(String(Math.round((imperial() ? x[k] / 2.54 : x[k]) * 10) / 10), ` ${lenUnit()}`, SPOTS.find((q) => q[0] === k)[1], day(x.ts), { onclick: () => logMeasure(spots) })); }
   }
   return [
     h('div.section-head', h('h2.section-title', 'Body'), h('button.link', { onclick: () => addMenu(ph) }, '+ Add')),
