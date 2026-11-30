@@ -2576,3 +2576,4 @@ span.coach-day.done { background: var(--gold-bg); color: var(--gold); }
 .mo-links .mo-more { margin-top: 0; }
 /* Body tiles: centred, with the date under each */
 .body-card .bt { align-items: center; text-align: center; }
+.month-card .bt { align-items: center; text-align: center; }
