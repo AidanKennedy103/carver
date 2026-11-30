@@ -2699,3 +2699,11 @@ body { letter-spacing: 0; }
 .setup-num-in { width: 84px; height: 34px; border: 0; border-radius: 9px; background: var(--surface-3); color: var(--text); font: inherit; font-weight: 700; font-size: 16px; text-align: right; padding: 0 10px; }
 .setup-num-in:focus { outline: 2px solid var(--gold); }
 .setup-num-unit { font-size: 13px; color: var(--muted); min-width: 30px; }
+/* Metabolism: a short confidence pill on the card, details behind ⓘ */
+.info-btn { color: var(--muted); }
+.conf-pill { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px; border-radius: 99px; font-size: 12.5px; font-weight: 700; margin-bottom: 10px; }
+.conf-pill.low { background: rgba(255, 159, 10, .14); color: #ff9f0a; }
+.conf-pill.medium { background: var(--gold-bg); color: var(--gold); }
+.conf-pill.high { background: rgba(52, 199, 89, .14); color: #34c759; }
+.conf-pill .conf-meter i { width: 14px; }
+.meta-foot { align-items: center; }

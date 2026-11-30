@@ -1,7 +1,7 @@
 // Trends: your numbers over time, and your estimated metabolism worked out
 // from what you eat and how your weight moves.
 
-import { h, fill, icon, navBar, fmtNum, fmtDate, swipeSegment } from './ui.js';
+import { h, fill, icon, navBar, fmtNum, fmtDate, swipeSegment, sheet } from './ui.js';
 import { state, ymd, dayTotals, weekStart, workoutStats, toDisplay, unit, bodyDisplay, bodyUnit, daySkipped, setDayCheck, gymWorkouts } from './store.js';
 import { lineChart, barChart, COLORS } from './charts.js';
 import { trend, latestWeight } from './body.js';
@@ -93,6 +93,25 @@ function oddDaysCard(redraw) {
       out.map((d) => h('div.odd-row', h('div.odd-text', h('b', day(d.k)), h('span', `${fmtNum(d.kcal)} kcal`)), h('button.link.small-link', { onclick: () => set(d.k, null) }, 'Put back')))) : null);
 }
 
+/** One short line on the card: how sure the number is (the details are behind the ⓘ). */
+function confidencePill(m) {
+  const step = { Low: 1, Medium: 2, High: 3 }[m.confidence];
+  return h('div.conf-pill.' + m.confidence.toLowerCase(), h('span', m.confidence === 'Low' ? 'Early guess' : m.confidence === 'Medium' ? 'Getting closer' : 'Solid'), h('span.conf-meter', [1, 2, 3].map((i) => h('i' + (i <= step ? '.on' : '')))));
+}
+
+/** Everything behind the number, for anyone who wants it. */
+function metabolismInfo(m) {
+  const s = sheet(h('div.form',
+    h('div.sheet-head', h('span'), h('div.sheet-title', 'Your metabolism'), h('button.link.strong', { onclick: () => s.close() }, 'Done')),
+    h('p.scan-why', 'Carver works out how many calories you burn from what you eat and how your weight moves: if you ate a steady amount and your weight held, that amount is your maintenance.'),
+    m.ready ? [
+      confidenceBar(m),
+      h('p.scan-why', `You ate ${fmtNum(m.intake)} kcal a day on average and your weight trend moved ${m.dKg >= 0 ? '+' : '−'}${bodyDisplay(Math.abs(m.dKg))} ${bodyUnit()} over ${Math.round(m.span)} days.`),
+      h('p.scan-why', `“Without workouts” is your burn on rest days. Your ${m.workouts} gym workout${m.workouts === 1 ? '' : 's'}${m.activities ? ` and ${m.activities} activit${m.activities === 1 ? 'y' : 'ies'}` : ''} added about ${fmtNum(m.workoutKcal)} kcal a day.${m.activities ? '' : ' Import runs and rides on Fitness to sharpen this.'}`)] : null,
+    h('label.form-label', 'Using it'),
+    h('p.scan-why', 'To lose fat, eat 300–500 below maintenance. To build muscle, 200–300 above. It sharpens as you log, and days that look off can be left out.')));
+}
+
 /** How much to trust the number: a 3-step meter and what it takes to firm up. */
 function confidenceBar(m) {
   const step = { Low: 1, Medium: 2, High: 3 }[m.confidence];
@@ -165,18 +184,16 @@ export function trendsPage() {
       h('div.segment.range', [[28, '4W'], [91, '3M'], [182, '6M'], [365, '1Y']].map(([d, l]) => h('button' + (range === d ? '.on' : ''), { onclick: () => { range = d; draw(); } }, l))),
 
       // Metabolism
-      h('div.section-head', h('h2.section-title', 'Your metabolism')),
+      h('div.section-head', h('h2.section-title', 'Your metabolism'), h('button.icon-btn.info-btn', { onclick: () => metabolismInfo(m), 'aria-label': 'How this works' }, icon('info', 20))),
       oddDaysCard(draw),
       m.ready
         ? h('section.card.meta-card',
-          confidenceBar(m),
+          confidencePill(m),
           h('div.meta-top' + (m.confidence === 'High' ? '' : '.unsure'),
             h('div', h('div.energy-v', m.confidence === 'High' ? '' : '≈ ', fmtNum(m.tdee)), h('div.energy-k', 'kcal a day to maintain')),
             h('div.energy-goal', h('div.meta-rest', fmtNum(m.resting)), h('div.energy-k', 'without workouts'))),
-          h('p.fine', `You ate ${fmtNum(m.intake)} kcal a day on average and your weight trend moved ${m.dKg >= 0 ? '+' : '−'}${bodyDisplay(Math.abs(m.dKg))} ${bodyUnit()} over ${Math.round(m.span)} days. Your ${m.workouts} gym workout${m.workouts === 1 ? '' : 's'}${m.activities ? ` and ${m.activities} activit${m.activities === 1 ? 'y' : 'ies'}` : ''} burned about ${fmtNum(m.workoutKcal)} kcal a day on top of your resting burn.${m.activities ? '' : ' Import runs and rides on Fitness to sharpen this.'}`),
           metaChart(m, Math.max(28, Math.min(range, 56))),
-          h('div.meta-foot', h('span', `${m.confidence} confidence`), h('span', `${m.logged} days of food · ${m.weighins} weigh-ins`)),
-          h('p.fine', 'Sharpens as you log. Eat 300–500 below maintenance to lose fat, 200–300 above to build muscle.'))
+          h('div.meta-foot', h('span', `${m.logged} days of food · ${m.weighins} weigh-ins`), h('button.link.small', { onclick: () => metabolismInfo(m) }, 'How it works')))
         : h('section.card.meta-card',
           h('div.empty-title.left', 'Not enough data yet'),
           h('p.fine', 'From what you eat and how your weight moves. It waits for enough data to see past water swings.'),
