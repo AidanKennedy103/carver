@@ -6,7 +6,7 @@
 
 import { h, fill, icon, sheet, toast, actionSheet, confirmBox } from './ui.js';
 import { copySheet } from './copyfood.js';
-import { state, commit, uid, ymd, allFoods, food, nutrientsFor, logFood, updateLog, deleteLog, recentFoods, sharedFoods } from './store.js';
+import { state, commit, uid, ymd, allFoods, food, nutrientsFor, logFood, updateLog, deleteLog, recentFoods } from './store.js';
 import { enabled as cloudOn, account, shareFood } from './cloud.js';
 import { MACROS, MICROS, CATEGORIES, STAPLES } from './foods.js';
 import { scanBarcode, searchOFF, keepFood } from './barcode.js';
@@ -57,7 +57,6 @@ export function addFood({ date = ymd(), meal = null, cat: startCat = null, onPic
     ...(!onPick && state.food.meals?.length ? ['Saved meals'] : []),
     ...(state.food.custom.some((f) => f.recipe) ? ['Recipes'] : []),
     'All', 'My foods',
-    ...(sharedFoods().length ? ['Community'] : []),
     ...CATEGORIES,
   ];
   let cat = startCat || ((state.food.favs || []).length ? 'Favorites' : recentFoods().length ? 'Recent' : 'All');
@@ -101,7 +100,7 @@ export function addFood({ date = ymd(), meal = null, cat: startCat = null, onPic
       items = allFoods().map((f) => [f, score(f, words, q)]).filter(([, sc]) => sc != null).sort((a, b) => a[1] - b[1]).slice(0, 80).map(([f]) => f);
     } else if (cat === 'Favorites') items = (state.food.favs || []).map(food).filter(Boolean);
     else if (cat === 'Recent') items = recentFoods(30);
-    else if (cat === 'All') items = allFoods();
+    else if (cat === 'All') items = allFoods().filter((f) => !f.shared);   // other people's foods only come up when you search
     else if (cat === 'My foods') items = state.food.custom.filter((f) => !f.recipe);
     else if (cat === 'Recipes') items = state.food.custom.filter((f) => f.recipe);
     else items = allFoods().filter((f) => f.cat === cat);
@@ -266,9 +265,9 @@ function highlights(n) {
     ['fib', 'Fiber', 38], ['ca', 'Calcium', 1000], ['fe', 'Iron', 8], ['k', 'Potassium', 3400], ['mg', 'Magnesium', 400],
     ['vc', 'Vitamin C', 90], ['va', 'Vitamin A', 900], ['vd', 'Vitamin D', 15], ['b12', 'B12', 2.4], ['fol', 'Folate', 400], ['zn', 'Zinc', 11],
   ].filter(([k, , t]) => (n[k] || 0) >= t * 0.2).map(([k, name, t]) => `${name} ${Math.round((n[k] / t) * 100)}%`);
-  const salty = (n.na || 0) >= 600;
+  const salty = (n.na || 0) >= 1000;   // only call out a lot of salt in one go
   if (!rich.length && !salty) return null;
-  return h('div.preview-rich', rich.length ? `Rich in ${rich.slice(0, 4).join(', ')}` : '', rich.length && salty ? ' · ' : '', salty ? h('span.red-text', `${r0(n.na)} mg sodium`) : '');
+  return h('div.preview-rich', rich.length ? `Rich in ${rich.slice(0, 4).join(', ')}` : '', rich.length && salty ? ' · ' : '', salty ? h('span.muted', `${r0(n.na)} mg sodium`) : '');
 }
 
 // ---------- Create or edit your own food ----------

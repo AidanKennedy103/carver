@@ -29,12 +29,13 @@ function microRows(t, groups = [...new Set(MICROS.map((m) => m.group))]) {
       const v = t[m.k] || 0;
       const tgt = m.target || m.max;
       const pct = tgt ? (v / tgt) * 100 : null;
-      const over = m.max && v > m.max;
+      // A limit (like sodium) is only flagged red when you're well over it, not just past it
+      const over = m.max && v > m.max * 1.5, past = m.max && v > m.max;
       return h('div.micro-row',
         h('div.micro-head', h('span', m.name),
           h('span.micro-val', `${fmtAmt(v)} ${m.unit}`, tgt ? h('span.muted', ` / ${tgt} ${m.unit}${m.max && !m.target ? ' max' : ''}`) : null)),
-        tgt ? h('div.bar', h('div.bar-fill', { style: { width: Math.min(100, pct) + '%', background: over ? 'var(--red)' : pct >= 100 ? 'var(--gold)' : 'var(--muted)' } })) : null,
-        tgt ? h('div.micro-pct' + (over ? '.red-text' : pct >= 100 ? '.gold-text' : ''), over ? `${Math.round(pct)}% of the limit` : `${Math.round(pct)}%`) : null);
+        tgt ? h('div.bar', h('div.bar-fill', { style: { width: Math.min(100, pct) + '%', background: over ? 'var(--red)' : past ? 'var(--muted)' : pct >= 100 ? 'var(--gold)' : 'var(--muted)' } })) : null,
+        tgt ? h('div.micro-pct' + (over ? '.red-text' : past ? '' : pct >= 100 ? '.gold-text' : ''), past ? `${Math.round(pct)}% of the limit` : `${Math.round(pct)}%`) : null);
     })),
   ]);
 }
@@ -105,7 +106,7 @@ export function report(days) {
     topKcal: [...foods.values()].sort((a, b) => b.kcal - a.kcal).slice(0, 5),
     topProtein: [...foods.values()].filter((f) => f.p > 0).sort((a, b) => b.p - a.p).slice(0, 5),
     low: microDays.length ? MICROS.filter((m) => m.target && !m.max && micro[m.k] < m.target * 0.5).map((m) => m.name) : [],
-    high: microDays.length ? MICROS.filter((m) => m.max && micro[m.k] > m.max).map((m) => m.name) : [],
+    high: microDays.length ? MICROS.filter((m) => m.max && micro[m.k] > m.max * 1.5).map((m) => m.name) : [],
   };
 }
 
