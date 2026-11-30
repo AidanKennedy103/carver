@@ -217,7 +217,7 @@ export const TAB_LIST = [
   { id: 'social', label: 'Social', icon: 'users', sub: 'Groups, leaderboards and challenges', wip: true },
   { id: 'habits', label: 'Habits', icon: 'check', sub: 'Daily goals, streaks and reminders', wip: true },
   { id: 'recovery', label: 'Recovery', icon: 'moon', sub: 'Sleep, soreness and a daily readiness score', wip: true },
-  { id: 'body', label: 'Physical Metrics', short: 'Metrics', icon: 'user', sub: 'Weight, body fat, photos and measurements', wip: true },
+  { id: 'body', label: 'Physical Metrics', short: 'Metrics', icon: 'user', sub: 'Weight, body fat, photos and measurements' },
 ];
 /** Tab ids you keep, in your order (not counting Home). */
 export function shownTabs() {

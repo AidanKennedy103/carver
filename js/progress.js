@@ -32,7 +32,7 @@ export function takeProgressPhoto() {
 
 /** Weight, body composition, photos and monthly recaps. tab: shown as the Body tab. */
 export function progressPage({ tab = false } = {}) {
-  const el = h('div.page');
+  const el = h('div.page.metrics-page');
   const body = h('div.scroll-body');
 
   function draw() {
@@ -42,7 +42,7 @@ export function progressPage({ tab = false } = {}) {
     const pics = photos();
 
     fill(body,
-      navBar({ title: 'Physical Metrics', back: !tab, backLabel: 'Home', large: true, wip: true, right: [goalsButton('body')] }),
+      navBar({ title: 'Physical Metrics', back: !tab, backLabel: 'Home', large: true, right: [goalsButton('body')] }),
 
       // Weight
       h('div.section-head', h('h2.section-title', 'Weight'), weights().length ? h('button.link', { onclick: () => push(weightScreen) }, 'History') : null),
