@@ -301,6 +301,7 @@ export function metricChart(trendPts, { pins = null } = {}) {
       list.length > 1 ? h('div.chips.tight.metric-chips', list.map((x) => h('button.chip' + (x.k === k ? '.on' : ''), { onclick: () => { state.settings.bodyMetric = x.k; commit(); } }, x.label))) : null,
       h('div.segment.metric-range.top', VIEWS.map(([v, l]) => h('button' + (v === view ? '.on' : ''), { onclick: () => { state.settings.bodyView = v; commit(); } }, l))),
       h('div.metric-now', nowV, h('span', ` ${m.unit}`), nowS, nowDel),
+      k === 'weight' && weightGoalText() ? h('div.metric-goal', icon('target', 13), weightGoalText()) : null,
       seriesChart(data, {
         per: view === 'year' ? 8 : 7, labels: view !== 'year' || data.length <= 8, goal: goalKg ? m.show(goalKg) : null,
         minSpan: m.weighIns ? ({ week: 4, month: 6, year: 12 }[view] / (bodyUnit() === 'lb' ? 1 : 2.2)) : 0, fmtY: fmtV, label: `${m.label} over time`,
