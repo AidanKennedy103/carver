@@ -221,6 +221,8 @@ export const refreshAll = () => stack.forEach((s) => s.refresh?.());
 /** wip: a small "Under construction" note beside the title, for pages that work but aren't finished. */
 export function navBar({ title = '', back = true, backLabel = 'Back', right = [], large = false, wip = false } = {}) {
   const pill = wip ? h('span.wip-pill', 'Under construction') : null;
+  // A tab's own page (no back button): the big title sits in the top row, beside Goals and the rest
+  if (large && !back) return h('header.nav.large.top', h('div.nav-row.top', h('h1.large-title', title), h('div.nav-right', right)), pill ? h('div.nav-pill', pill) : null);
   return h('header.nav' + (large ? '.large' : ''),
     h('div.nav-row',
       h('div.nav-left', back ? h('button.nav-back', { onclick: () => pop(), 'aria-label': 'Back' }, icon('back', 24), backLabel) : null),

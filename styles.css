@@ -2606,3 +2606,9 @@ span.coach-day.done { background: var(--gold-bg); color: var(--gold); }
 .metrics-page .weight-card .fit-note { margin-top: 2px; }
 .metrics-page .weight-card .btn-pair { margin-top: 8px; }
 .metrics-page .bottom-space { height: calc(70px + var(--safe-bottom)); }
+/* Tab pages: the title up top beside Goals, so everything below moves up */
+.nav-row.top { display: flex; justify-content: space-between; align-items: center; gap: 10px; height: auto; min-height: 52px; padding: 6px 16px 4px; }
+.nav-row.top .large-title { margin: 0; font-size: 30px; line-height: 1.15; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-row.top .nav-right { flex: none; }
+.nav-pill { padding: 0 16px 6px; }
+.metrics-page .nav + .section-head { margin-top: 6px; }
