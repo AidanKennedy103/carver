@@ -217,19 +217,30 @@ export const top = () => stack[stack.length - 1];
 export const depth = () => stack.length;
 export const refreshAll = () => stack.forEach((s) => s.refresh?.());
 
+/** Shrink a one-line title until it fits (down to `min` px), rather than cutting it off. */
+export function fitText(el, min = 20) {
+  setTimeout(() => {
+    if (!el.isConnected) return;
+    el.style.fontSize = '';
+    let size = parseFloat(getComputedStyle(el).fontSize);
+    while (el.scrollWidth > el.clientWidth + 1 && size > min) { size -= 1; el.style.fontSize = `${size}px`; }
+  }, 0);
+  return el;
+}
+
 /** Standard navigation bar: back button, title, optional right-side buttons. */
 /** wip: a small "Under construction" note beside the title, for pages that work but aren't finished. */
 export function navBar({ title = '', back = true, backLabel = 'Back', right = [], large = false, wip = false } = {}) {
   const pill = wip ? h('span.wip-pill', 'Under construction') : null;
   // A tab's own page (no back button): the big title sits in the top row, beside Goals and the rest
-  if (large && !back) return h('header.nav.large.top', h('div.nav-row.top', h('h1.large-title', title), h('div.nav-right', right)), pill ? h('div.nav-pill', pill) : null);
+  if (large && !back) return h('header.nav.large.top', h('div.nav-row.top', fitText(h('h1.large-title', title)), h('div.nav-right', right)), pill ? h('div.nav-pill', pill) : null);
   return h('header.nav' + (large ? '.large' : ''),
     h('div.nav-row',
       h('div.nav-left', back ? h('button.nav-back', { onclick: () => pop(), 'aria-label': 'Back' }, icon('back', 24), backLabel) : null),
       h('div.nav-title', large ? '' : [title, pill]),
       h('div.nav-right', right),
     ),
-    large ? h('h1.large-title', title, pill) : null,
+    large ? fitText(h('h1.large-title', title, pill)) : null,
   );
 }
 

@@ -34,7 +34,7 @@
   --radius: 16px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: min(env(safe-area-inset-bottom, 0px), 34px);   /* iOS over-reports it in light mode (dark status bar text); no iPhone needs more than 34 */
-  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font: "Space Mono", ui-monospace, "SF Mono", Menlo, monospace;
   color-scheme: dark;
 }
 
@@ -2655,3 +2655,28 @@ span.coach-day.done { background: var(--gold-bg); color: var(--gold); }
 .scan-why { font-size: 14px; line-height: 1.45; color: var(--text-2); margin: 0 0 10px; }
 :root[data-theme="light"] .schart-dot.scan, :root[data-theme="light"] .scan-dot { fill: #1d9bd1; background: #1d9bd1; }
 :root[data-theme="light"] .schart-scan, :root[data-theme="light"] .scan-tag, :root[data-theme="light"] .pin-scan { fill: #1688bd; color: #1688bd; }
+
+/* ---------- Space Mono: nothing gets cut off ----------
+   It's wider than the iPhone font, so text that used to fit on one line with "…" now wraps
+   onto a second line instead, big numbers are a touch smaller, and titles shrink to fit. */
+body { letter-spacing: -0.02em; }
+.rest-label, .live-name, .orm-name, .food-name, .ring-val, .today-v, .ex-meta .ex-helps, .slide-label b,
+.plan-row .plan-name, .plan-row .plan-meta, .hist-row .hist-ex, .board-name b, .board-name span, .wl-name, .copy-name,
+.start-sub, .group-card-last, .widget-label, .pod-name, .pgfx:not(.wide) .pgfx-sub, .gtile-name, .gtile-sub, .bb-wk-name,
+.pb-name, .pb-meta, .ex-group-sub, .grp-ex-name, .set-name-t, .fx-next-name, .dexa-row .dexa-text, .mo-goals, .bt-s,
+.streak-pill span, .gs-person span:last-child, .bt-k, .tab-pick-sub, .fx-where span {
+  white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; max-width: none;
+}
+.dexa-row { flex-wrap: wrap; }
+.dexa-row .dexa-chip { margin-left: 23px; }
+.bt-v, .mo-tile b { font-size: 18px; overflow: visible; }
+.prev { font-size: 13px; }
+.fx-title { max-width: 120px; white-space: normal; overflow: visible; text-align: center; line-height: 1.15; }
+.large-title, .home-title { overflow: visible; text-overflow: clip; }
+.fx-steps { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.fx-step { min-width: 0; padding: 8px; gap: 4px; }
+.fx-pm { width: 38px; height: 42px; }
+.fx-val { flex: 1; min-width: 0; }
+.fx-val b { font-size: 24px; }
+.ex-meta > button { white-space: nowrap; flex: none; }
+.ex-meta .ex-helps { flex: 1; }
