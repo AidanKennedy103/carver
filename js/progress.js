@@ -1,7 +1,7 @@
 // Progress: body weight, progress photos, and your monthly goals and recaps.
 
 import { h, fill, icon, push, pop, navBar, toast, actionSheet, confirmBox, fmtDate, swipe, swipeSegment, sheet } from './ui.js';
-import { commit } from './store.js';
+import { commit, state } from './store.js';
 import { bodyDisplay as toDisplay, bodyUnit as unit } from './store.js';
 import { lineChart, fitNote } from './charts.js';
 import { weights, latestWeight, trend, change, logWeightSheet, importSheet, weightRow } from './body.js';
@@ -68,28 +68,65 @@ export function progressPage({ tab = false } = {}) {
 // ---------- Weight: its own page (from Home), like a lift's page ----------
 
 export function weightPage() {
-  const el = h('div.page.metrics-page');
+  const el = h('div.page');
   const body = h('div.scroll-body');
+  const PERIODS = [['1M', 30], ['3M', 91], ['6M', 182], ['1Y', 365], ['All', 0]];
+  const dateLong = (t) => fmtDate(t, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  const lbs = (kg) => toDisplay(kg);
+  const signed = (kg) => `${kg > 0 ? '+' : kg < 0 ? '−' : '±'}${toDisplay(Math.abs(kg))} ${unit()}`;
+  /** Longer periods show the average of each week or month, so the line stays readable. */
+  const avgPer = (list, gran) => {
+    if (gran === 'day') return list;
+    const keyOf = (t) => { const d = new Date(t); if (gran === 'month') return d.getFullYear() * 12 + d.getMonth(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
+    const g = new Map();
+    for (const q of list) { const k = keyOf(q.x); (g.get(k) || g.set(k, []).get(k)).push(q); }
+    return [...g.values()].map((arr) => ({ x: arr[arr.length - 1].x, y: arr.reduce((n, q) => n + q.y, 0) / arr.length, n: arr.length, gran, start: arr[0].x }));
+  };
+
   function draw() {
-    const all = weights();
-    const last = latestWeight();
-    const kg = (v) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${toDisplay(Math.abs(v))} ${unit()}`;
-    const stat = (k, v, d, cls = '') => h('div.lx-stat', h('span.lx-k', k), h('span.lx-v' + cls, v), d ? h('span.lx-d', d) : null);
-    const ch = (days) => change(days);
-    const tone = (v) => (v == null ? '' : v < 0 ? '.down' : v > 0 ? '.up' : '');
-    const recent = all.slice().reverse().slice(0, 10);
+    const days = PERIODS.some(([, d]) => d === state.settings.wtPeriod) ? state.settings.wtPeriod : 91;   // opens on 3 months
+    const all = weights().map((w) => ({ x: w.ts, y: w.kg, id: w.id }));
+    const since = days ? Date.now() - days * 864e5 : 0;
+    const pts = all.filter((q) => q.x >= since);
+    const gran = !days || days >= 365 ? 'month' : days >= 182 ? 'week' : 'day';
+    const plotted = avgPer(pts, gran);
+    const low = pts.reduce((m, q) => (!m || q.y < m.y ? q : m), null);
+    const high = pts.reduce((m, q) => (!m || q.y > m.y ? q : m), null);
+    const last = pts[pts.length - 1], first = pts[0];
+    const word = PERIODS.find(([, d]) => d === days)[0];
+    const periodText = days ? { '1M': 'this month', '3M': 'in 3 months', '6M': 'in 6 months', '1Y': 'this year' }[word] : 'all time';
+
+    // The readout: your latest weigh-in, or the point under your finger
+    const rv = h('div.lx-val'), rs = h('div.lx-sub'), rg = h('div.lx-sets');
+    const readout = (q0) => {
+      const q = q0 || last;
+      if (!q) { fill(rv, '—'); fill(rs, all.length ? 'No weigh-ins in this period' : 'Log your weight to see your trend'); fill(rg); return; }
+      fill(rv, lbs(q.y), h('span.lx-unit', ` ${unit()}`));
+      fill(rs, q.gran === 'month' ? `Average in ${fmtDate(q.x, { month: 'long', year: 'numeric' })}` : q.gran === 'week' ? `Average, week of ${fmtDate(q.start, { month: 'short', day: 'numeric' })}` : `${q0 ? '' : 'Latest · '}${dateLong(q.x)}`);
+      fill(rg, !q0 && weightGoalText() ? h('span.lx-set', icon('target', 13), ` ${weightGoalText()}`) : null);
+    };
+    readout(null);
+
     fill(body,
-      last ? h('section.card.weight-card', metricChart(trend(), { only: 'weight', pins: scanPins })) : h('div.empty-text.left', 'Log your weight to see your trend.'),
-      last ? h('div.lx-stats.weight-stats',
-        stat('Week', ch(7) == null ? '—' : kg(ch(7)), 'change', tone(ch(7))),
-        stat('Month', ch(30) == null ? '—' : kg(ch(30)), 'change', tone(ch(30))),
-        stat('3 months', ch(90) == null ? '—' : kg(ch(90)), 'change', tone(ch(90)))) : null,
+      h('h2.detail-title', 'Weight'),
+      h('div.lx-readout', rv, rs, rg),
+      h('section.card.chart-card.lx-chart', lineChart(plotted.map((q) => ({ ...q, kg: q.y, y: +lbs(q.y) })), {
+        area: true, gap: { day: GAP_DAYS, week: 45, month: 100 }[gran], height: 220,
+        fmtY: (v) => Math.round(v), label: 'Weight',
+        fmtX: (t) => new Date(t).toLocaleDateString(undefined, days && days <= 182 ? { month: 'short', day: 'numeric' } : { month: 'short', year: '2-digit' }),
+        dots: plotted.length <= 40, sticky: true,
+        onSelect: (q) => readout(q ? plotted.find((x) => x.x === q.x) : null),
+        empty: all.length ? 'Nothing in this period. Try a longer one.' : 'Log your weight to see your graph',
+      })),
+      h('div.segment.range.lx-period', PERIODS.map(([l, d]) => h('button' + (d === days ? '.on' : ''), { onclick: () => { state.settings.wtPeriod = d; commit(); draw(); } }, l))),
+      pts.length ? h('div.lx-stats.weight-stats',
+        h('div.lx-stat', h('span.lx-k', 'Change'), h('span.lx-v' + (pts.length > 1 && last.y - first.y < 0 ? '.down' : ''), pts.length > 1 ? signed(last.y - first.y) : '—'), h('span.lx-d', periodText)),
+        h('div.lx-stat', h('span.lx-k', 'Lowest'), h('span.lx-v', `${lbs(low.y)} ${unit()}`), h('span.lx-d', fmtDate(low.x, { month: 'short', day: 'numeric' }))),
+        h('div.lx-stat', h('span.lx-k', 'Highest'), h('span.lx-v', `${lbs(high.y)} ${unit()}`), h('span.lx-d', fmtDate(high.x, { month: 'short', day: 'numeric' })))) : null,
       h('div.btn-pair.weight-btns',
         h('button.btn.gold', { onclick: logWeightSheet }, icon('plus', 18), 'Log weight'),
-        h('button.btn.dark', { onclick: importSheet, 'aria-label': 'Sync from your scale or Apple Health' }, icon('scale', 18), 'Sync')),
-      recent.length ? [
-        h('div.section-head', h('h2.section-title', 'Weigh-ins'), all.length > 10 ? h('button.link', { onclick: () => push(weightScreen) }, `All ${all.length}`) : null),
-        h('section.card.list-card', recent.map(weightRow))] : null,
+        h('button.btn.dark', { onclick: () => push(weightScreen) }, 'All weigh-ins')),
+      h('p.fine.lx-note', 'Tap or drag across the chart to see each weigh-in. 6M and longer show weekly or monthly averages.'),
       h('div.bottom-space'));
   }
   draw();
