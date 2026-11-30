@@ -214,6 +214,18 @@ export function nextInGroup(exs, e) {
   const mem = exs.filter((x) => x.grp === e.grp && x.sets.some((s) => !s.done));
   return mem.sort((a, b) => a.sets.filter((s) => s.done).length - b.sets.filter((s) => s.done).length || exs.indexOf(a) - exs.indexOf(b))[0] || e;
 }
+/** The exercise you're on: the one you last ticked a set in (w.onEx, its first set's id), until it's
+ *  done; then the first with sets left. In a superset or circuit, whichever's turn it is. */
+export function nowExercise(w) {
+  const left = (e) => e.sets.some((s) => !s.done);
+  const mine = w.onEx && w.exercises.find((e) => e.sets[0]?.id === w.onEx);
+  const keep = mine && (left(mine) || (mine.grp && w.exercises.some((e) => e.grp === mine.grp && left(e))));
+  const from = keep ? mine : w.exercises.find(left);
+  return from ? nextInGroup(w.exercises, from) : null;
+}
+/** Remember the exercise you just ticked a set in. */
+export const markOn = (w, e) => { w.onEx = e.sets[0]?.id || null; };
+
 /** True if this exercise ends a round of its group (rest after it). */
 export const endsRound = (exs, e) => !e.grp || exs.filter((x) => x.grp === e.grp).pop() === e;
 

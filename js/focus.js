@@ -6,7 +6,7 @@
 
 import { h, fill, icon, pop, swipe, toast, fmtSecs, fmtDuration, promptBox } from './ui.js';
 import { state, save, exercise, previousSets, toDisplay, fromDisplay, unit } from './store.js';
-import { nextInGroup, endsRound } from './block.js';
+import { nextInGroup, endsRound, nowExercise, markOn } from './block.js';
 import { restOver } from './session.js';
 
 const RING = 2 * Math.PI * 54;
@@ -22,7 +22,7 @@ export function focusScreen({ finish, onClose = () => {} }) {
   let tick = 0, lock = null;
 
   const left = (e) => e.sets.filter((s) => !s.done).length;
-  const todo = () => { const f = w.exercises.find((e) => left(e)); return f ? nextInGroup(w.exercises, f) : null; };
+  const todo = () => nowExercise(w);   // the exercise you're on until it's done, then the first with sets left
   const info = (e) => exercise(e.exId);
   const openSet = (e) => e.sets.find((s) => !s.done) || null;
 
@@ -51,7 +51,7 @@ export function focusScreen({ finish, onClose = () => {} }) {
   };
 
   /** What comes after this set: work it out by pretending it's done. */
-  const after = (e, s) => { s.done = true; const n = todo(); s.done = false; return n; };
+  const after = (e, s) => { const was = w.onEx; s.done = true; markOn(w, e); const n = todo(); s.done = false; w.onEx = was; return n; };
 
   const step = () => (unit() === 'kg' ? 1 : 2.5);
   const stepper = (val, label, onMinus, onPlus, onType) => h('div.fx-step',
@@ -139,6 +139,7 @@ export function focusScreen({ finish, onClose = () => {} }) {
     if (t === 'time') { if (!v.secs) { toast('Set a time first'); return; } s.secs = v.secs; }
     else { if (!v.reps) { toast('Set the reps first'); return; } s.reps = v.reps; if (t === 'wr') s.weight = v.weight ?? 0; }
     s.done = true;
+    markOn(w, e);
     navigator.vibrate?.(15);
     // Rest after a set, or after the last exercise of a round in a superset or circuit
     const restAfter = endsRound(w.exercises, e) ? (w.exercises.filter((x) => x.grp && x.grp === e.grp).pop() || e).rest : 0;

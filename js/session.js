@@ -4,7 +4,7 @@
 
 import { h, fill, icon, push, pop, navBar, confirmBox, promptBox, actionSheet, sheet, toast, fmtDuration, fmtDurationWords, fmtNum, fmtSecs } from './ui.js';
 import { state, commit, save, uid, exercise, previousSets, workoutStats, findPRs, toDisplay, unit, MAX_PLANS, savePlan, typeOf } from './store.js';
-import { exerciseCard, newSet, exerciseList, groupOf, groupNew, nextInGroup, endsRound } from './block.js';
+import { exerciseCard, newSet, exerciseList, groupOf, groupNew, nextInGroup, endsRound, nowExercise, markOn } from './block.js';
 import { pickExercises } from './picker.js';
 import { progressAfter, coachProgram } from './coach.js';
 import { program as program531 } from './program531.js';
@@ -216,7 +216,7 @@ function workoutScreen() {
   }
 
   /** The exercise to do next: the first with sets left, and in a group, whichever's turn it is. */
-  const currentEx = () => { const f = w.exercises.find((e) => e.sets.some((x) => !x.done)); return f ? nextInGroup(w.exercises, f) : null; };
+  const currentEx = () => nowExercise(w);   // stays on the exercise you're doing until it's finished
 
   function draw() {
     const y = body.scrollTop;
@@ -241,6 +241,7 @@ function workoutScreen() {
         save: () => { save(); updateStats(); },
         // In a superset or circuit, rest comes after the round's last exercise
         onSetDone: (e) => {
+          markOn(w, e); save(); draw();   // the highlight moves to the next set of this exercise
           updateStats();
           const restAfter = endsRound(w.exercises, e) ? (w.exercises.filter((x) => x.grp && x.grp === e.grp).pop() || e).rest : 0;
           if (restAfter && !w.past && state.settings.restOn !== false) startRest(restAfter, exercise(e.exId).name);
