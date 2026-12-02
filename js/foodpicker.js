@@ -142,8 +142,8 @@ export function addFood({ date = ymd(), meal = null, cat: startCat = null, onPic
     h('div.sheet-head', h('button.link', { onclick: () => s.close() }, 'Cancel'), h('div.sheet-title', title), h('button.link', { onclick: create }, 'Create')),
     h('div.search-wrap', icon('search', 18), search),
     chips,
-    onPick ? null : h('div.add-row.small',
-      h('button.add-tile', { onclick: () => { s.close(); import('./quickadd.js').then((m) => m.quickAdd({ date, meal })); } }, h('span.add-ico', icon('bolt', 20)), 'Quick add'),
+    h('div.add-row.small',
+      onPick ? null : h('button.add-tile', { onclick: () => { s.close(); import('./quickadd.js').then((m) => m.quickAdd({ date, meal })); } }, h('span.add-ico', icon('bolt', 20)), 'Quick add'),
       h('button.add-tile', { onclick: () => scanBarcode((f) => choose(f)) }, h('span.add-ico', '▦'), 'Scan barcode')),
     list,
   ), { full: true });

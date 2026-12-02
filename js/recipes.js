@@ -6,6 +6,7 @@ import { h, fill, icon, push, pop, navBar, toast, confirmBox, actionSheet } from
 import { state, commit, uid, food } from './store.js';
 import { MACROS, NUTRIENT_KEYS } from './foods.js';
 import { addFood, amountSheet } from './foodpicker.js';
+import { scanBarcode } from './barcode.js';
 import { MACRO_COLOR, r0, r1, num, amountText } from './food-util.js';
 import { foodIcon } from './food-icons.js';
 
@@ -50,6 +51,8 @@ function recipeScreen(existing) {
     title: 'Add ingredient',
     onPick: (p) => { r.items.push(item(p)); draw(); },
   });
+  // Scan a packaged ingredient's barcode, then say how much goes in
+  const scanIngredient = () => scanBarcode((f) => amountSheet({ food: f, onPick: (p) => { r.items.push(item(p)); draw(); } }));
   const item = (p) => ({ foodId: p.food.id, name: p.food.name, icon: p.food.icon, qty: p.qty, servingLabel: p.servingLabel, grams: p.grams, n: p.n });
   const editItem = (i) => {
     const it = r.items[i];
@@ -79,7 +82,7 @@ function recipeScreen(existing) {
           h('span.food-text', h('span.food-name', it.name), h('span.food-sub', it.servingLabel === 'g' ? `${r0(it.grams)} g` : `${amountText(it)} · ${r0(it.grams)} g`)),
           h('span.food-kcal', r0(it.n.kcal)))))
         : h('div.empty-small', 'Add each ingredient and how much of it goes in.'),
-      h('button.btn.gold.wide', { onclick: addIngredient }, icon('plus', 18), 'Add ingredient'),
+      h('div.btn-pair', h('button.btn.gold', { onclick: addIngredient }, icon('plus', 18), 'Add ingredient'), h('button.btn.dark', { onclick: scanIngredient }, icon('scan', 18), 'Scan')),
 
       h('label.form-label', 'Makes'),
       h('div.group',
