@@ -750,28 +750,14 @@ export function groupsScreen({ tab = false, sections = null, only = null } = {})
             h('span.ch-text',
               h('b', inChat ? g.name : gtab === 'wins' ? 'Wins' : 'Members'),
               h('span', inChat ? `${people.length} member${people.length === 1 ? '' : 's'}${activeToday.size ? ` · ${activeToday.size} active today` : ''}` : g.name))),
-          h('button.icon-btn', { onclick: () => groupSettings(g, refresh, only ? null : addMenu), 'aria-label': 'Group settings' }, icon('gear'))),
-        inChat ? weekStrip(g, raw, people) : null),
+          h('button.icon-btn', { onclick: () => groupSettings(g, refresh, only ? null : addMenu, () => { gtab = 'wins'; draw(); }), 'aria-label': 'Group settings' }, icon('gear'))),
+      ),
       atGym.length ? h('button.card.gs-live', { onclick: () => gymPing(g, refresh) },
         h('span.gs-dot'), h('span.gs-live-text', h('b', names(atGym)), atGym.length === 1 && atGym[0].user_id !== me ? ' is' : ' are', ' heading to the gym'), h('span.gs-join', 'Join')) : null,
       pushNudge(),
       content,
       gtab === 'feed' ? chatBar(g) : h('button.gs-fab', { onclick: () => plusMenu(g), 'aria-label': 'Post, share or challenge' }, icon('plus', 26)),
     ];
-  }
-
-  /** Pinned over the chat: everyone's workouts this week, leader crowned. Tap for Wins. */
-  function weekStrip(g, raw, people) {
-    const mon = ymd(weekStart());
-    const n = (uid) => raw.filter((e) => e.user_id === uid && (e.kind === 'workout' || e.kind === 'cardio') && ymd(Date.parse(e.created_at)) >= mon).length;
-    const list = people.map((m) => ({ ...m, n: n(m.user_id) })).sort((a, b) => b.n - a.n);
-    const top = list[0]?.n && list[0].n > (list[1]?.n ?? -1) ? list[0].user_id : null;   // a tie has no crown
-    return h('button.chat-week', { onclick: () => { gtab = 'wins'; draw(); }, 'aria-label': 'This week. Open Wins' },
-      h('span.ws-k', 'This week'),
-      h('span.ws-people', list.map((m) => h('span.ws-p' + (m.user_id === top ? '.top' : ''),
-        avatar(m.name, m.user_id), h('b', m.n),
-        m.user_id === top ? h('span.ws-crown', icon('crown', 14)) : null))),
-      h('span.card-go', '›'));
   }
 
   // ----- The group as a chat: oldest at the top, newest at the bottom -----
@@ -982,10 +968,11 @@ function activityScreen(g, days, row) {
 }
 
 /** Invite code, what I share, notifications, leaving. */
-function groupSettings(g, after, more = null) {
+function groupSettings(g, after, more = null, wins = null) {
   const s = sheet(h('div.form',
     h('div.sheet-head', h('span'), h('div.sheet-title', g.name), h('button.link.strong', { onclick: () => s.close() }, 'Done')),
     h('div.group',
+      wins ? h('button.group-row', { onclick: () => { s.close(); wins(); } }, h('span', 'Wins and challenges'), h('span.row-val', '›')) : null,
       h('div.group-row', h('span', 'Invite code'), h('b.gold-text.code-big', g.code)),
       h('button.group-row', { onclick: () => invite(g) }, h('span', 'Send an invite'), h('span.row-val', '›')),
       h('button.group-row', { onclick: () => { s.close(); sharesSheet(g, after); } }, h('span', 'What I share'), h('span.row-val', '›')),

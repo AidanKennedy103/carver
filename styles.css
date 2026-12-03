@@ -2759,15 +2759,6 @@ body { letter-spacing: 0; }
 .wk-tile span { font-size: 11px; color: var(--muted); }
 .wk-exs { margin-top: 8px; font-size: 13px; color: var(--text-2); line-height: 1.35; }
 
-/* Group chat: this week, pinned over the messages */
-.ws-k { font-size: 12px; font-weight: 700; color: var(--muted); white-space: nowrap; }
-.ws-people { flex: 1; display: flex; gap: 12px; overflow-x: auto; scrollbar-width: none; }
-.ws-people::-webkit-scrollbar { display: none; }
-.ws-p { display: inline-flex; align-items: center; gap: 5px; flex: none; }
-.ws-p .av { width: 24px; height: 24px; font-size: 11px; }
-.ws-p b { font-size: 14px; font-variant-numeric: tabular-nums; }
-.ws-p.top b { color: var(--gold); }
-.ws-crown { color: var(--gold); display: inline-flex; margin-left: -2px; }
 
 /* Home: daily goals streak */
 .hs-card { display: block; width: 100%; text-align: left; padding: 14px 16px 16px; color: var(--text); }
@@ -2786,7 +2777,7 @@ body { letter-spacing: 0; }
 .hs-cell.pre { opacity: .45; }
 .hs-cell.today { outline: 1.5px solid var(--gold); outline-offset: -1.5px; }
 
-/* Group chat: a normal header (pinned), with this week under it */
+/* Group chat: a normal header (pinned) */
 .chat-head { position: sticky; top: 0; z-index: 4; margin: 0 -16px 10px; padding: calc(var(--safe-top) + 6px) 12px 8px; background: var(--bg); border-bottom: .5px solid var(--line); }
 .ch-row { display: flex; align-items: center; gap: 6px; min-height: 44px; }
 .ch-back { width: 32px; height: 40px; display: grid; place-items: center; color: var(--gold); flex: none; margin-left: -4px; }
@@ -2796,4 +2787,3 @@ body { letter-spacing: 0; }
 .ch-text { display: flex; flex-direction: column; min-width: 0; }
 .ch-text b { font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ch-text span { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.chat-week { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 6px; padding: 7px 10px; border-radius: 12px; background: var(--surface); text-align: left; color: var(--text); }
