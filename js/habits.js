@@ -7,7 +7,7 @@
 // target ({ target, unit }) count as done once that amount was logged.
 
 import { h, fill, icon, actionSheet, navBar, sheet, toast, promptBox, confirmBox, fmtDate } from './ui.js';
-import { state, commit, ymd, addDays, uid, waterOn, dayTotals, dayGoals, kcalHit, gymWorkouts, wtypes } from './store.js';
+import { state, commit, ymd, addDays, uid, waterOn, dayTotals, dayGoals, kcalHit, gymWorkouts, wtypes, countsAs } from './store.js';
 import { goalsButton } from './goals.js';
 
 export const MAX_HABITS = 10;
@@ -33,7 +33,7 @@ export function autoGoals() {
     { k: 'kcal', name: 'Hit my calories', sub: (d = ymd()) => `Ticks when you’re on your ${fmtK(dayGoals(d).kcal)} kcal`, done: (d) => kcalHit(dayTotals(d).kcal, dayGoals(d).kcal, d) },
     { k: 'steps', name: 'Hit my steps', sub: () => `Ticks at ${fmtK(state.goals.steps || 8000)} steps (from Apple Health)`, done: (d) => (state.health?.days?.[d]?.steps || 0) >= (state.goals.steps || 8000) },
     { k: 'workout', name: 'Work out', sub: () => 'Ticks when you finish a gym workout', done: (d) => gymWorkouts().some((w) => ymd(w.start) === d) },
-    ...wtypes().map((t) => ({ k: 'type:' + t.id, name: `Do my ${t.name}`, sub: () => `Ticks when you log a ${t.name} workout`, done: (d) => state.workouts.some((w) => w.type === t.id && ymd(w.start) === d) })),
+    ...wtypes().map((t) => ({ k: 'type:' + t.id, name: `Do my ${t.name}`, sub: () => `Ticks when you log a ${t.name} workout`, done: (d) => state.workouts.some((w) => countsAs(w, t.id) && ymd(w.start) === d) })),
     { k: 'sleep', name: 'Sleep enough', sub: () => `Ticks at ${state.goals.sleep || 8} h of sleep`, done: (d) => (state.recovery?.[d]?.sleep || state.health?.days?.[d]?.sleep || 0) >= (state.goals.sleep || 8) },
   ];
 }

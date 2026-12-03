@@ -3,7 +3,7 @@
 // Also the plan editor and the workout detail screen.
 
 import { h, fill, icon, push, pop, navBar, actionSheet, confirmBox, promptBox, toast, fmtDate, fmtDurationWords, fmtNum, fmtSecs, holdToDrag, swipeRow } from './ui.js';
-import { state, commit, save, uid, exercise, savePlan, deletePlan, splitPlans, setSplit, inSplit, workoutStats, toDisplay, unit, e1rm, MAX_PLANS, ymd, addDays, dayStart, weekStart, dayPlan, workoutDays, restNote, DAY_SHORT, previousSets, gymWorkouts, wtypes, typeOf, addType, isGym } from './store.js';
+import { state, commit, save, uid, exercise, savePlan, deletePlan, splitPlans, setSplit, inSplit, workoutStats, toDisplay, unit, e1rm, MAX_PLANS, ymd, addDays, dayStart, weekStart, dayPlan, workoutDays, restNote, DAY_SHORT, previousSets, gymWorkouts, wtypes, typeOf, addType, isGym, typesOf } from './store.js';
 import { startWorkout, repeatWorkout, saveAsPlan, openWorkout, logPastWorkout, editWorkout } from './session.js';
 import { exerciseCard, newSet, exerciseList, groupNew } from './block.js';
 import { pickExercises } from './picker.js';
@@ -308,7 +308,7 @@ export function historyCard(w) {
   return h('button.hist-row', { onclick: () => push(() => workoutDetail(w)) },
     h('span.hist-date-box', h('span', d.toLocaleDateString(undefined, { weekday: 'short' })), h('b', d.getDate())),
     h('span.hist-text',
-      h('span.hist-name', w.name, typeOf(w.type) ? h('span.type-tag', { style: { color: typeOf(w.type).color, borderColor: typeOf(w.type).color } }, typeOf(w.type).name) : null, w.prs ? h('span.hist-pr', icon('trophy', 12), w.prs) : null),
+      h('span.hist-name', w.name, typesOf(w).map((t) => h('span.type-tag', { style: { color: t.color, borderColor: t.color } }, t.name)), w.prs ? h('span.hist-pr', icon('trophy', 12), w.prs) : null),
       h('span.hist-stats', [fmtDurationWords(st.duration), `${st.sets} sets`, st.volume ? `${fmtNum(+toDisplay(st.volume))} ${unit()}` : null].filter(Boolean).join(' · ')),
       h('span.hist-ex', w.exercises.map((e) => exercise(e.exId).name).join(', '))),
     h('span.card-go', '›'));
@@ -332,6 +332,11 @@ export function workoutDetail(w) {
           { label: 'Share', onClick: () => shareWorkout(w) },
           { label: 'Post to a group', onClick: () => import('./groups.js').then((m) => m.postWorkout(w)) },
           { label: 'Rename', onClick: async () => { const n = await promptBox('Rename workout', w.name); if (n) { commit((s) => { const x = s.workouts.find((y) => y.id === w.id); if (x) x.name = n; }); pop(); } } },
+          ...(typeOf(w.type) ? [] : wtypes().map((t) => ({ label: `${(w.tags || []).includes(t.id) ? '✓ ' : ''}Also counts as ${t.name}`, onClick: () => {
+            const on = (w.tags || []).includes(t.id);
+            commit((s) => { const x = s.workouts.find((y) => y.id === w.id); if (!x) return; x.tags = on ? (x.tags || []).filter((q) => q !== t.id) : [...(x.tags || []), t.id]; if (!x.tags.length) delete x.tags; });
+            toast(on ? `No longer counts as ${t.name}` : `Counts as a workout and as ${t.name}`);
+          } }))),
           { label: 'Delete workout', danger: true, onClick: async () => {
             if (await confirmBox('Delete this workout?', 'This cannot be undone.', { ok: 'Delete', danger: true })) { commit((s) => { s.workouts = s.workouts.filter((x) => x.id !== w.id); }); pop(); }
           } },
@@ -417,14 +422,22 @@ export function planEditor(existing = null, { type = null } = {}) {
   const typeRow = h('div.chips.type-pick');
   const drawTypes = () => fill(typeRow,
     [{ id: null, name: 'Gym' }, ...wtypes()].map((t) => h('button.chip' + ((plan.type && typeOf(plan.type) ? plan.type : null) === t.id ? '.on' : ''), {
-      onclick: () => { if (t.id) plan.type = t.id; else delete plan.type; touch(); drawTypes(); },
+      onclick: () => { if (t.id) { plan.type = t.id; delete plan.tags; } else delete plan.type; touch(); drawBoth(); },
     }, t.color ? h('i.type-dot', { style: { background: t.color } }) : null, t.name)),
     h('button.chip.add', { onclick: async () => {
       const n = (await promptBox('New workout type', '', { placeholder: 'e.g. Physio, Mobility, Core' }))?.trim();
       if (!n) return;
       plan.type = (wtypes().find((t) => t.name.toLowerCase() === n.toLowerCase()) || addType(n)).id; touch(); drawTypes();
     } }, icon('plus', 13), 'Type'));
-  drawTypes();
+  // A gym plan can also count as one of your types (Physio…): its workouts then count for both
+  const tagRow = h('div.tag-pick');
+  const drawTags = () => fill(tagRow, typeOf(plan.type) || !wtypes().length ? null : [
+    h('span.tag-pick-k', 'Also counts as'),
+    wtypes().map((t) => h('button.chip' + ((plan.tags || []).includes(t.id) ? '.on' : ''), {
+      onclick: () => { const on = (plan.tags || []).includes(t.id); plan.tags = on ? plan.tags.filter((x) => x !== t.id) : [...(plan.tags || []), t.id]; if (!plan.tags.length) delete plan.tags; touch(); drawTags(); },
+    }, h('i.type-dot', { style: { background: t.color } }), t.name))]);
+  const drawBoth = () => { drawTypes(); drawTags(); };
+  drawTags();
 
   function draw() {
     const y = body.scrollTop;
@@ -432,6 +445,7 @@ export function planEditor(existing = null, { type = null } = {}) {
       planNote,
       nameIn,
       typeRow,
+      tagRow,
       plan.exercises.length ? null : h('div.empty',
         h('div.empty-icon', icon('dumbbell', 40)),
         h('div.empty-title', 'Add exercises'),

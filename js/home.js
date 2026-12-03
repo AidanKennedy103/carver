@@ -2,7 +2,7 @@
 // calendar, your one-rep maxes, and your profile overview.
 
 import { h, fill, icon, push, sheet, toast, promptBox, fmtDate, fmtNum, fmtDurationWords, swipe, navBar, confirmBox, actionSheet } from './ui.js';
-import { state, commit, exercise, dayGoals, overview, HOME_SECTIONS, HOME_DEFAULT, homeSections, toDisplay, unit, bodyDisplay, bodyUnit, tabOn, ymd, addDays, dayTotals, weekStart, dayStart, dayPlan, restNote, workoutDays, DAY_SHORT, workoutStats, waterOn, addWater, kcalLook, kcalHit, gymWorkouts, isGym, typeOf, wtypes } from './store.js';
+import { state, commit, exercise, dayGoals, overview, HOME_SECTIONS, HOME_DEFAULT, homeSections, toDisplay, unit, bodyDisplay, bodyUnit, tabOn, ymd, addDays, dayTotals, weekStart, dayStart, dayPlan, restNote, workoutDays, DAY_SHORT, workoutStats, waterOn, addWater, kcalLook, kcalHit, gymWorkouts, isGym, typeOf, wtypes, countsAs, typesOf } from './store.js';
 import { workoutDetail } from './workout.js';
 import { openSettings } from './settings.js';
 import { goTab } from './tabs.js';
@@ -65,7 +65,7 @@ function ringCatalog() {
     ...g.custom.map((c) => ({ id: c.id, custom: c, label: c.name, color: COLORS.custom, cheer: `${c.name}: done!`, day: (k) => { const d = isDone(c, k); return { value: d ? 1 : 0, goal: 1, text: d ? 'Done' : 'Not yet', hit: d }; } })),
     // Your own workout types (Physio…): done today, and so many times a week
     ...wtypes().map((t) => ({ id: 'type:' + t.id, wtype: t, label: t.name, color: t.color, cheer: `${t.name} done!`, day: (k) => {
-      const n = state.workouts.filter((w) => w.type === t.id && ymd(w.start) === k).length;
+      const n = state.workouts.filter((w) => countsAs(w, t.id) && ymd(w.start) === k).length;
       return { value: n ? 1 : 0, goal: 1, text: n ? 'Done today' : 'Not yet today', hit: !!n };
     } })),
   ]);
@@ -87,7 +87,7 @@ export function ringGoals(view = 'day') {
     const goal = weekTarget(id);
     let value = 0;
     if (id === 'gym') value = gymWorkouts().filter((w) => w.start >= weekStart()).length;
-    else if (r.wtype) value = state.workouts.filter((w) => w.type === r.wtype.id && w.start >= weekStart()).length;
+    else if (r.wtype) value = state.workouts.filter((w) => countsAs(w, r.wtype.id) && w.start >= weekStart()).length;
     else for (let k = ymd(weekStart()); k <= today; k = addDays(k, 1)) if (r.day(k).hit) value++;
     const word = id === 'gym' || r.wtype ? 'workout' : 'day';
     const next = id === 'gym' && value < goal ? nextPlanned() : '';
@@ -143,7 +143,7 @@ function tileTap(g) {
 
 /** Tap a workout type's tile: start its plan (or pick one, if it has a few). */
 function startType(t) {
-  const plans = state.plans.filter((p) => p.type === t.id && p.exercises.length);
+  const plans = state.plans.filter((p) => countsAs(p, t.id) && p.exercises.length);
   if (!plans.length) { goTab('workout'); toast(`Make a ${t.name} plan on the Workout tab`); return; }
   if (plans.length === 1) { import('./session.js').then((m) => m.startWorkout(plans[0])); return; }
   actionSheet(`Start ${t.name}`, plans.map((p) => ({ label: p.name, onClick: () => import('./session.js').then((m) => m.startWorkout(p)) })));
@@ -243,7 +243,7 @@ function calendar(redraw) {
   for (const w of gymWorkouts()) { const k = ymd(w.start); byDay.set(k, [...(byDay.get(k) || []), w]); }
   // Your own types (physio…) show as a small coloured dot, and don't count toward the gold week
   const otherDay = new Map();
-  for (const w of state.workouts) if (!isGym(w)) { const k = ymd(w.start); otherDay.set(k, [...(otherDay.get(k) || []), w]); }
+  for (const w of state.workouts) if (typesOf(w).length) { const k = ymd(w.start); otherDay.set(k, [...(otherDay.get(k) || []), w]); }
 
   // Weeks start on Monday. A week turns gold when you hit your workouts-per-week goal.
   let cur = weekStart(new Date(year, month, 1).getTime());
@@ -262,8 +262,8 @@ function calendar(redraw) {
     const today = ymd();
     rows.push(h('div.cal-week' + (count >= goal ? '.gold' : ''), days.map((x) => h('button.cal-day' + (x.inMonth ? '' : '.out') + (x.ws.length ? '.did' : '') + (x.k === today ? '.today' : '') + (!x.ws.length && x.k >= today && dayPlan(x.k) === 'planned' ? '.plan' : ''), {
       'aria-label': `${fmtDate(x.d, { weekday: 'long', month: 'long', day: 'numeric' })}${x.ws.length ? `, ${x.ws.length} workout${x.ws.length > 1 ? 's' : ''}` : ''}`,
-      onclick: () => { const all = [...x.ws, ...(otherDay.get(x.k) || [])]; if (all.length) push(() => workoutDetail(all[0])); },
-    }, h('span', x.d.getDate()), otherDay.get(x.k) ? h('i.cal-type', { style: { background: typeOf(otherDay.get(x.k)[0].type)?.color } }) : null))));
+      onclick: () => { const all = [...new Set([...x.ws, ...(otherDay.get(x.k) || [])])]; if (all.length) push(() => workoutDetail(all[0])); },
+    }, h('span', x.d.getDate()), otherDay.get(x.k) ? h('i.cal-type', { style: { background: typesOf(otherDay.get(x.k)[0])[0]?.color } }) : null))));
     const next = new Date(cur); next.setDate(next.getDate() + 7); cur = weekStart(next.getTime() + 36e5 * 3);
   }
   const thisWeek = gymWorkouts().filter((w) => w.start >= weekStart()).length;

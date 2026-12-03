@@ -242,6 +242,11 @@ export function fromDisplay(v) {
 export const TYPE_COLORS = ['#64d2ff', '#34c759', '#bf5af2', '#ff9f0a', '#ff6482', '#5e5ce6'];
 export const wtypes = () => state.settings.wtypes || [];
 export const typeOf = (id) => (id ? wtypes().find((t) => t.id === id) || null : null);
+/** Does a workout count toward a type (Physio…)? Its own type, or a tag: a gym workout tagged
+ *  Physio counts as both a gym workout and Physio. w.tags = [typeId]. */
+export const countsAs = (w, id) => w.type === id || (w.tags || []).includes(id);
+/** The types a workout counts toward, for showing and tagging. */
+export const typesOf = (w) => wtypes().filter((t) => countsAs(w, t.id));
 /** Gym, unless it has a type that still exists (a deleted type's workouts count as gym again). */
 export const isGym = (x) => !typeOf(x?.type);
 let gymCache = null, gymRev = -1;

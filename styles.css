@@ -2707,3 +2707,9 @@ body { letter-spacing: 0; }
 .conf-pill.high { background: rgba(52, 199, 89, .14); color: #34c759; }
 .conf-pill .conf-meter i { width: 14px; }
 .meta-foot { align-items: center; }
+
+/* Plan editor: "Also counts as Physio" */
+.tag-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -6px 0 14px; }
+.tag-pick-k { font-size: 12.5px; color: var(--muted); margin-right: 2px; }
+.tag-pick .chip { display: inline-flex; align-items: center; }
+.tag-pick .chip .type-dot { width: 8px; height: 8px; margin-right: 6px; }

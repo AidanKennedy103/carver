@@ -3,7 +3,7 @@
 // (or iOS killing it) never loses it.
 
 import { h, fill, icon, push, pop, navBar, confirmBox, promptBox, actionSheet, sheet, toast, fmtDuration, fmtDurationWords, fmtNum, fmtSecs } from './ui.js';
-import { state, commit, save, uid, exercise, previousSets, workoutStats, findPRs, toDisplay, unit, MAX_PLANS, savePlan, typeOf } from './store.js';
+import { state, commit, save, uid, exercise, previousSets, workoutStats, findPRs, toDisplay, unit, MAX_PLANS, savePlan, typeOf, wtypes } from './store.js';
 import { exerciseCard, newSet, exerciseList, groupOf, groupNew, nextInGroup, endsRound, nowExercise, markOn } from './block.js';
 import { pickExercises } from './picker.js';
 import { progressAfter, coachProgram } from './coach.js';
@@ -37,7 +37,7 @@ export async function startWorkout(plan = null, { full = false } = {}) {
   }
   unlockAudio();
   const w = {
-    id: uid(), name: plan ? plan.name : greeting(), planId: plan?.id || null, ...(plan?.type ? { type: plan.type } : {}), start: Date.now(), end: null, rest: null,
+    id: uid(), name: plan ? plan.name : greeting(), planId: plan?.id || null, ...(plan?.type ? { type: plan.type } : {}), ...(plan?.tags?.length ? { tags: [...plan.tags] } : {}), start: Date.now(), end: null, rest: null,
     exercises: plan ? plan.exercises.map((pe) => ({
       exId: pe.exId, ...groupOf(pe), note: pe.note || '', rest: pe.rest ?? defaultRest(), ...(blockRun(plan, pe) ? { tgt: true } : {}),
       sets: (pe.sets.length ? noWarm(pe.sets) : [{}]).map((ps) => newSet(ps)),
@@ -108,7 +108,7 @@ export function logPastWorkout(plan = null) {
       : p ? p.exercises.map((pe) => ({ exId: pe.exId, ...groupOf(pe), note: pe.note || '', rest: pe.rest ?? defaultRest(), ...(blockRun(p, pe) ? { tgt: true } : {}), sets: (pe.sets.length ? noWarm(pe.sets) : [{}]).map((ps) => newSet(ps)) }))
         : [];
     commit((s) => {
-      s.active = { id: uid(), name: (p || old)?.name || greeting(start), planId: p?.id || old?.planId || null, ...((p || old)?.type ? { type: (p || old).type } : {}), start, end: null, rest: null, past: { dur }, exercises };
+      s.active = { id: uid(), name: (p || old)?.name || greeting(start), planId: p?.id || old?.planId || null, ...((p || old)?.type ? { type: (p || old).type } : {}), ...((p || old)?.tags?.length ? { tags: [...(p || old).tags] } : {}), start, end: null, rest: null, past: { dur }, exercises };
     });
     openWorkout();
   });
@@ -284,6 +284,13 @@ function workoutScreen() {
         if (mins != null && !isNaN(+mins)) { w.start = Date.now() - +mins * 60000; save(); updateStats(); }
       } },
       { label: 'Save as a plan', onClick: () => saveAsPlan(w) },
+      // A gym workout can also count as one of your types (Physio…): it then counts for both
+      ...(typeOf(w.type) ? [] : wtypes().map((t) => ({ label: `${(w.tags || []).includes(t.id) ? '✓ ' : ''}Also counts as ${t.name}`, onClick: () => {
+        const on = (w.tags || []).includes(t.id);
+        w.tags = on ? w.tags.filter((x) => x !== t.id) : [...(w.tags || []), t.id];
+        if (!w.tags.length) delete w.tags;
+        save(); toast(on ? `No longer counts as ${t.name}` : `Counts as a workout and as ${t.name}`);
+      } }))),
     ]);
   }
 
