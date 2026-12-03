@@ -559,27 +559,35 @@ function commentBubble(c, onDelete = null) {
       h('div.cmb-meta', c.created_at ? ago(c.created_at) : 'now', c.me && onDelete ? h('button.cmb-del', { onclick: onDelete }, 'Delete') : null)));
 }
 
-/** Reactions, comments (and Remove on your own posts) under a post. */
-function postActions(e, redraw, onRemove, onReply = null) {
-  if (!CAN_REACT.has(e.kind)) return e.me && onRemove ? h('div.post-acts', h('button.post-act.right', { onclick: onRemove }, 'Remove')) : null;
-  const me = account()?.id, c = e.comments?.length || 0;
-  const counts = new Map();
-  for (const r of e.reacts || []) { const k = r.k === 'kudos' ? 'clap' : r.k; counts.set(k, { n: (counts.get(k)?.n || 0) + 1, mine: counts.get(k)?.mine || r.u === me }); }
-  const reactBtn = h('button.post-act', { onclick: () => reactPicker(e, redraw, reactBtn), 'aria-label': 'React' }, icon('plus', 13), 'React');
-  return h('div.post-acts',
-    [...counts].map(([k, v]) => h('button.react-chip' + (v.mine ? '.on' : ''), { onclick: () => toggleReact(e, k, redraw), 'aria-label': `${v.n} ${k}` }, emojiOf(k), h('b', v.n))),
-    reactBtn,
-    onReply ? h('button.post-act', { onclick: () => onReply(e) }, icon('chat', 15), 'Reply') : null,
-    // older comments still open in their own sheet
-    onReply !== false && (!onReply || c) ? h('button.post-act', { onclick: () => commentsSheet(e, redraw) }, icon('chat', 15), c ? `${c}` : 'Comment') : null,
-    e.me && onRemove ? h('button.post-act.right', { onclick: onRemove }, 'Remove') : null);
+/** Under a post, Strava style: who reacted ("Sam, Maya and 4 others"), then heart, comments, other emojis (and Remove on yours). */
+function postActions(e, redraw, onRemove) {
+  if (!CAN_REACT.has(e.kind)) return e.me && onRemove ? h('div.post-foot', h('div.pf-row', h('button.pf-btn.right', { onclick: onRemove }, 'Remove'))) : null;
+  const me = account()?.id, c = e.comments?.length || 0, rs = e.reacts || [];
+  const hearts = rs.filter((r) => r.k === 'heart').length, myHeart = rs.some((r) => r.u === me && r.k === 'heart');
+  const names = new Map(groupMembers(e.group_id).map((m) => [m.user_id, m.name]));
+  const people = [...new Set(rs.map((r) => r.u))].sort((x, y) => (y === me) - (x === me));   // you first
+  const named = people.map((u) => (u === me ? 'You' : names.get(u) || 'Someone'));
+  const who = named.length <= 2 ? named.join(' and ') : `${named.slice(0, 2).join(', ')} and ${named.length - 2} other${named.length === 3 ? '' : 's'}`;
+  const emojis = [...new Set(rs.map((r) => (r.k === 'kudos' ? 'clap' : r.k)))].slice(0, 4).map(emojiOf).join('');
+  const reactBtn = h('button.pf-btn', { onclick: () => reactPicker(e, redraw, reactBtn), 'aria-label': 'React with an emoji' }, icon('plus', 16));
+  return h('div.post-foot',
+    people.length ? h('div.pf-likers',
+      h('span.pf-faces', people.slice(0, 3).map((u) => avatar(u === me ? 'You' : names.get(u), u))),
+      h('span.pf-who', who), h('span.pf-em', emojis)) : null,
+    h('div.pf-row',
+      h('button.pf-btn' + (myHeart ? '.on' : ''), { onclick: () => toggleReact(e, 'heart', redraw), 'aria-label': myHeart ? 'Take back your heart' : 'Heart' }, icon('heart', 21), hearts ? h('b', hearts) : null),
+      h('button.pf-btn', { onclick: () => commentsSheet(e, redraw), 'aria-label': 'Comments' }, icon('chat', 20), c ? h('b', c) : null),
+      reactBtn,
+      e.me && onRemove ? h('button.pf-btn.right', { onclick: onRemove }, 'Remove') : null));
 }
+
+/** "Today at 6:40 PM", "Yesterday at 7:15 AM", "Monday, Nov 10 at 9:02 AM" */
+const when = (iso) => `${dayHead(iso)} at ${clock(iso)}`;
 
 export function eventRow(e, { showGroup = false, time = 'ago', actions = null } = {}) {
   if (actions && e.kind === 'workout' && e.data?.mus) return workoutCard(e, { time, actions });
   const x = describe(e);
   const grp = showGroup ? myGroups().find((g) => g.id === e.group_id)?.name : null;
-  const recent = actions && CAN_REACT.has(e.kind) ? (e.comments || []).slice(-2) : [];
   return h('div.feed-row' + (x.bad ? '.bad' : '') + (e.kind === 'weekly' ? '.weekly' : '') + (x.prs?.length ? '.has-pr' : ''),
     avatar(e.who, e.user_id, x.ico),
     h('div.feed-text',
@@ -600,12 +608,8 @@ export function eventRow(e, { showGroup = false, time = 'ago', actions = null } 
           icon(ico || 'check', 19), h('b', val), h('span', label))))) : null,
       x.quote ? h('div.feed-quote', x.quote) : null,
       x.photo ? groupPhoto(x.photo) : null,
-      actions ? postActions(e, actions.redraw, actions.remove, actions.noReply ? false : actions.reply) : null,
-      actions && !actions.reply && !actions.noReply && CAN_REACT.has(e.kind) ? h('div.cm-thread',
-        e.comments?.length > 2 ? h('button.cm-all', { onclick: () => commentsSheet(e, actions.redraw) }, `View all ${e.comments.length} comments`) : null,
-        recent.map((c) => commentBubble(c)),
-        h('button.cm-write', { onclick: () => commentsSheet(e, actions.redraw) }, avatar(state.profile.name || 'You', account()?.id), h('span.cm-write-field', 'Write a comment…'))) : null),
-    h('span.feed-when', time === 'clock' ? clock(e.created_at) : ago(e.created_at)));
+      actions ? postActions(e, actions.redraw, actions.remove) : null),
+    time === 'day' ? null : h('span.feed-when', time === 'clock' ? clock(e.created_at) : ago(e.created_at)));
 }
 
 /** The marble statue with the muscles a workout hit lit up in gold (1 = a little, 3 = a lot). */
@@ -658,7 +662,7 @@ function workoutCard(e, { time, actions }) {
   drawList();
   return h('div.wo-card',
     h('div.wc-head', avatar(e.who, e.user_id),
-      h('div.wc-who', h('b', e.me ? 'You' : e.who), h('span', time === 'clock' ? clock(e.created_at) : ago(e.created_at)))),
+      h('div.wc-who', h('b', e.me ? 'You' : e.who), h('span', time === 'day' ? when(e.created_at) : time === 'clock' ? clock(e.created_at) : ago(e.created_at)))),
     h('div.wc-title', d.name || 'Workout'),
     d.note ? h('div.wc-note', d.note) : null,
     stats.length ? h('div.wc-stats', stats.map(([k, v]) => h('div', h('span', k), h('b', v)))) : null,
@@ -667,7 +671,7 @@ function workoutCard(e, { time, actions }) {
     tags.length ? h('div.wc-tags', tags.map((t) => h('span', t))) : null,
     d.rank ? rankCard(d.rank) : null,
     exs.length ? list : null,
-    actions ? postActions(e, actions.redraw, actions.remove, actions.noReply ? false : actions.reply) : null);
+    actions ? postActions(e, actions.redraw, actions.remove) : null);
 }
 
 /** "Heading to the gym": tell this group when you're going. */
@@ -876,7 +880,7 @@ export function groupsScreen({ tab = false, sections = null, only = null } = {})
     const g = groups.find((x) => x.id === selected);
     const raw = feed.filter((e) => e.group_id === selected);
     const members = g ? groupMembers(g.id) : [];
-    chatShown = !!(account() && g && gtab === 'feed');
+    chatShown = false;
 
     // Activity, by day
     const days = [];
@@ -899,15 +903,8 @@ export function groupsScreen({ tab = false, sections = null, only = null } = {})
             h('div.empty-text', 'Make a group and share the invite code, or join a friend’s. They see your finished workouts and daily goals, plus a Monday summary. You choose what each group sees.'),
             h('div.btn-pair', h('button.btn.gold', { onclick: () => createGroup().then((x) => { if (x) { selected = x.id; refresh(); } }) }, 'Make a group'), h('button.btn.dark', { onclick: () => joinGroup().then((x) => { if (x) { selected = x.id; refresh(); } }) }, 'Join with code')))
           : groupSpace(g, raw, members, days, row),
-      h('div.bottom-space' + (gtab === 'feed' && g ? '.chat-space' : '')),
+      h('div.bottom-space'),
     );
-    // The space under the chat is exactly what the message bar covers, so nothing hides behind it
-    if (chatShown && stick) body.scrollTop = body.scrollHeight;   // right away, so nothing reads it as you scrolling up
-    if (gtab === 'feed' && g) requestAnimationFrame(() => {
-      const bar = body.querySelector('.chat-bar'), sp = body.querySelector('.chat-space');
-      if (bar && sp) sp.style.height = `${Math.max(0, window.innerHeight - bar.getBoundingClientRect().top) + 10}px`;
-      if (stick) toBottom();
-    });
   }
   /** Inside a group: a small header, the gym banner when someone's going, then Feed / Wins / Members. One + button does the rest. */
   function groupSpace(g, raw, members, days, row) {
@@ -929,12 +926,17 @@ export function groupsScreen({ tab = false, sections = null, only = null } = {})
       avatar(m.name, m.user_id),
       h('span.gs-member-text', h('b', m.user_id === me ? `${m.name} (you)` : m.name), h('span', [m.joined_at ? `Joined ${fmtDate(Date.parse(m.joined_at), { month: 'short', year: 'numeric' })}` : null, `${thisWeek(m.user_id)} this week`].filter(Boolean).join(' · '))),
       activeToday.has(m.user_id) ? h('span.gs-active', 'Active today') : h('span.card-go', '›'))));
-    else content = chatView(g, raw);
+    else content = feedView(g, raw);
     const shown = people.slice(0, 4);
     const inChat = gtab === 'feed';
     const back = !inChat ? () => { gtab = 'feed'; stick = true; draw(); } : only ? pop : null;
+    const settings = () => groupSettings(g, refresh, only ? null : addMenu, () => { gtab = 'wins'; draw(); });
     return [
-      h('div.chat-head',
+      inChat ? h('div.fd-head',
+        only ? h('button.ch-back', { onclick: pop, 'aria-label': 'Back' }, icon('back', 22)) : null,
+        h('h1.fd-title', g.name),
+        h('button.fd-members', { onclick: () => { gtab = 'members'; draw(); } }, `${people.length} member${people.length === 1 ? '' : 's'}`),
+        h('button.icon-btn', { onclick: settings, 'aria-label': 'Group settings' }, icon('gear'))) : h('div.chat-head',
         h('div.ch-row',
           back ? h('button.ch-back', { onclick: back, 'aria-label': inChat ? 'Back' : 'Back to chat' }, icon('back', 22)) : null,
           h('button.ch-title', { onclick: () => { gtab = 'members'; draw(); }, 'aria-label': 'Members' },
@@ -942,54 +944,31 @@ export function groupsScreen({ tab = false, sections = null, only = null } = {})
             h('span.ch-text',
               h('b', inChat ? g.name : gtab === 'wins' ? 'Wins' : 'Members'),
               h('span', inChat ? `${people.length} member${people.length === 1 ? '' : 's'}${activeToday.size ? ` · ${activeToday.size} active today` : ''}` : g.name))),
-          h('button.icon-btn', { onclick: () => groupSettings(g, refresh, only ? null : addMenu, () => { gtab = 'wins'; draw(); }), 'aria-label': 'Group settings' }, icon('gear'))),
+          h('button.icon-btn', { onclick: settings, 'aria-label': 'Group settings' }, icon('gear'))),
       ),
       atGym.length ? h('button.card.gs-live', { onclick: () => gymPing(g, refresh) },
         h('span.gs-dot'), h('span.gs-live-text', h('b', names(atGym)), atGym.length === 1 && atGym[0].user_id !== me ? ' is' : ' are', ' heading to the gym'), h('span.gs-join', 'Join')) : null,
       pushNudge(),
       content,
-      gtab === 'feed' ? chatBar(g) : h('button.gs-fab', { onclick: () => plusMenu(g), 'aria-label': 'Post, share or challenge' }, icon('plus', 26)),
+      h('button.gs-fab', { onclick: () => plusMenu(g), 'aria-label': 'Post, share or challenge' }, icon('plus', 26)),
     ];
   }
 
-  // ----- The group as a chat: oldest at the top, newest at the bottom -----
-  let replyTo = null;   // the post your next message answers
+  // ----- The group as a feed, newest first: one full-width post each, like Strava -----
   const QUIET = new Set(['started', 'gym', 'habit', 'missed', 'protein', 'kcal']);   // small grey lines, not posts
-  function chatView(g, raw) {
-    const items = tidyFeed(raw).slice().reverse();
-    if (!items.length) return h('div.feed-empty.card', loading ? 'Loading…' : 'Say hi, or finish a workout and it shows up here.');
-    const out = [];
-    let lastDay = null;
-    for (const e of items) {
-      const day = dayHead(e.created_at);
-      if (day !== lastDay) { out.push(h('div.chat-day', day)); lastDay = day; }
-      if (e.kind === 'note') out.push(chatBubble(e));
-      else if (QUIET.has(e.kind)) { const x = describe(e); out.push(h('div.chat-sys', h('b', e.me ? 'You' : e.who), ` ${x.text}${x.sub ? ` · ${x.sub}` : ''}`, h('span', ` · ${clock(e.created_at)}`))); }
-      else out.push(likeOnDoubleTap(h('section.card.post-card' + (e.data?.prs?.length ? '.pr' : ''), { 'data-ev': e.id }, eventRow(e, { time: 'clock', actions: {
-        redraw: draw, remove: e.me && !e.merged ? () => deletePost(e).then((ok) => ok && refresh()) : null,
-        noReply: true,   // no replies or comments in the chat for now
-      } })), e));
-    }
-    return h('div.chat', out);
-  }
-  /** A message: yours on the right in gold, others on the left with their face. A reply quotes what it answers. */
-  function chatBubble(e) {
-    const re = e.data?.re;
-    const me = account()?.id;
-    const del = e.me ? () => deletePost(e).then((ok) => ok && refresh()) : null;
-    // Reactions sit on the bubble's corner: ❤️ 2. Tap to take yours back
-    const counts = new Map();
-    for (const r of e.reacts || []) { const k = r.k === 'kudos' ? 'clap' : r.k; counts.set(k, { n: (counts.get(k)?.n || 0) + 1, mine: counts.get(k)?.mine || r.u === me }); }
-    const bub = h('button.chat-bub', { 'data-ev': e.id },
-      re ? h('div.chat-re', `↪ ${re.who}’s ${re.what}`) : null,
-      h('span', e.data?.text || ''));
-    return h('div.chat-row' + (e.me ? '.mine' : '') + (counts.size ? '.reacted' : ''),
-      e.me ? null : avatar(e.who, e.user_id),
-      h('div.chat-col',
-        e.me ? null : h('div.chat-name', e.who),
-        likeOnDoubleTap(bub, e, del ? () => actionSheet('Message', [{ label: 'Delete message', danger: true, onClick: del }]) : null),
-        counts.size ? h('div.chat-reacts', [...counts].map(([k, v]) => h('button.chat-react' + (v.mine ? '.on' : ''), { onclick: () => toggleReact(e, k, draw), 'aria-label': `${v.n} ${k}` }, emojiOf(k), v.n > 1 ? h('b', v.n) : null))) : null,
-        h('div.chat-time', clock(e.created_at))));
+  function feedView(g, raw) {
+    const items = tidyFeed(raw);
+    if (!items.length) return h('div.feed-empty.card', loading ? 'Loading…' : 'Finish a workout and it shows up here, or tap + to write a post.');
+    const actions = (e) => ({ redraw: draw, remove: e.me && !e.merged ? () => deletePost(e).then((ok) => ok && refresh()) : null });
+    return h('div.fd', items.map((e) => {
+      if (QUIET.has(e.kind)) { const x = describe(e); return h('div.fd-sys', h('b', e.me ? 'You' : e.who), ` ${x.text}${x.sub ? ` · ${x.sub}` : ''}`, h('span', ` · ${when(e.created_at)}`)); }
+      const body = e.kind === 'note'
+        ? [h('div.wc-head', avatar(e.who, e.user_id), h('div.wc-who', h('b', e.me ? 'You' : e.who), h('span', when(e.created_at)))),
+          h('div.fd-text', e.data?.text || ''),
+          postActions(e, draw, actions(e).remove)]
+        : eventRow(e, { time: 'day', actions: actions(e) });
+      return likeOnDoubleTap(h('section.fd-post' + (e.data?.prs?.length ? '.pr' : ''), { 'data-ev': e.id }, body), e);
+    }));
   }
   /** Double-tap a message or a post to heart it (again to take it back). A single tap still does its own thing. */
   function likeOnDoubleTap(el, e, onSingle = null) {
@@ -1014,33 +993,6 @@ export function groupsScreen({ tab = false, sections = null, only = null } = {})
     });
     return el;
   }
-  /** The message bar: + for everything else, a box, and send. */
-  function chatBar(g) {
-    const input = h('textarea.chat-in', { rows: 1, maxlength: 500, placeholder: `Message ${g.name}`, 'aria-label': 'Message',
-      oninput: (ev) => { ev.target.style.height = 'auto'; ev.target.style.height = `${Math.min(110, ev.target.scrollHeight)}px`; },
-      onkeydown: (ev) => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); send(); } } });
-    async function send() {
-      const text = input.value.trim();
-      if (!text) return;
-      const re = replyTo ? { id: replyTo.id, who: replyTo.me ? 'your' : replyTo.who, what: describe(replyTo).text.replace(/^finished /, '') } : null;
-      input.value = ''; replyTo = null;
-      const temp = { id: 'tmp' + Date.now(), group_id: g.id, user_id: account().id, kind: 'note', data: { text, ...(re ? { re } : {}) }, created_at: new Date().toISOString(), who: g.myName, me: true, reacts: [], comments: [] };
-      feed = [temp, ...feed]; stick = true; draw();
-      try {
-        const db = await client();
-        const { error } = await db.from('carver_events').insert({ group_id: g.id, kind: 'note', ref: 'n:' + Date.now(), data: temp.data });
-        if (error) throw error;
-        poll();
-      } catch { feed = feed.filter((x) => x !== temp); draw(); input.value = text; toast('Couldn’t send. Are you online?'); }
-    }
-    return h('div.chat-bar' + (tab ? '.on-tab' : ''),
-      replyTo ? h('div.chat-replying', h('span', `Replying to ${replyTo.me ? 'your' : replyTo.who + '’s'} ${describe(replyTo).text.replace(/^finished /, '')}`), h('button', { onclick: () => { replyTo = null; draw(); }, 'aria-label': 'Cancel reply' }, icon('close', 14))) : null,
-      h('div.chat-bar-row',
-        h('button.chat-plus', { onclick: () => plusMenu(g), 'aria-label': 'Share a workout, photo or challenge' }, icon('plus', 22)),
-        input,
-        h('button.chat-send', { onclick: send, 'aria-label': 'Send' }, icon('up', 18))));
-  }
-
   // New messages show up while the chat is open (checked every few seconds)
   // The chat opens at the newest message and stays there as posts load, until you scroll up to read
   let stick = true, timer = 0, chatShown = false;   // only a chat jumps to its newest message; the group list and other pages open at the top
@@ -1088,7 +1040,7 @@ export function groupsScreen({ tab = false, sections = null, only = null } = {})
   /** The + button: everything you can share with the group. */
   function plusMenu(g) {
     actionSheet(g.name, [
-      ...(gtab === 'feed' ? [] : [{ label: 'Write a post', onClick: () => writePost(g, refresh) }]),
+      { label: 'Write a post', onClick: () => writePost(g, refresh) },
       { label: 'Heading to the gym', onClick: () => gymPing(g, refresh) },
       { label: 'Share a workout', onClick: () => {
         const recent = state.workouts.slice(0, 5);

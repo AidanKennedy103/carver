@@ -2874,3 +2874,30 @@ body { letter-spacing: 0; }
 .rank-curve svg { width: 100%; height: 100%; display: block; }
 .rank-curve i { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: var(--gold-hi); }
 .rank-foot { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+
+/* A group's feed: full-width posts, newest first, like Strava */
+.fd-head { display: flex; align-items: center; gap: 10px; margin: 0 -16px; padding: calc(var(--safe-top) + 14px) 16px 12px; }
+.fd-title { flex: 1; min-width: 0; margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fd-members { color: var(--muted); font-size: 15px; font-weight: 600; white-space: nowrap; }
+.fd { margin: 0 -16px; }
+.fd-post { position: relative; background: var(--surface); padding: 14px 16px 4px; border-top: .5px solid var(--line); margin-bottom: 8px; }
+.fd-post .feed-row { border-top: 0 !important; padding: 0 0 4px; }
+.fd-post.pr { box-shadow: inset 3px 0 0 var(--gold); }
+.fd-text { font-size: 16px; line-height: 1.4; margin: 10px 0 2px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fd-sys { text-align: center; font-size: 12px; color: var(--muted); padding: 4px 16px 12px; line-height: 1.35; }
+.fd-sys b { color: var(--text-2); font-weight: 600; }
+.fd-post.liked::after { content: '❤️'; position: absolute; left: 50%; top: 40%; font-size: 44px; transform: translate(-50%, -50%) scale(0); animation: heart-pop .7s ease-out forwards; pointer-events: none; }
+.post-foot { margin: 10px -16px 0; padding: 0 16px; border-top: .5px solid var(--line); }
+.pf-likers { display: flex; align-items: center; gap: 8px; padding: 10px 0 2px; font-size: 13.5px; color: var(--muted); }
+.pf-faces { display: flex; }
+.pf-faces .av { width: 24px; height: 24px; font-size: 10.5px; box-shadow: 0 0 0 2px var(--surface); }
+.pf-faces .av + .av { margin-left: -7px; }
+.pf-who { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-em { font-size: 14px; letter-spacing: 1px; }
+.pf-row { display: flex; align-items: center; gap: 18px; min-height: 44px; position: relative; }
+.pf-btn { display: inline-flex; align-items: center; gap: 6px; height: 40px; color: var(--text-2); font-size: 15px; }
+.pf-btn b { font-weight: 600; }
+.pf-btn.on { color: var(--gold); }
+.pf-btn.on svg { fill: currentColor; }
+.pf-btn.right { margin-left: auto; color: var(--muted); font-size: 13px; }
+.feed-list .post-foot, .cm-post .post-foot { margin-left: 0; margin-right: 0; padding: 0; }
