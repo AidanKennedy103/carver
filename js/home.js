@@ -9,7 +9,7 @@ import { goTab } from './tabs.js';
 import { oneRmSection } from './onerm.js';
 import { rings, sparkline, COLORS } from './charts.js';
 import { openGoals, goalsButton } from './goals.js';
-import { habitsCard, isDone } from './habits.js';
+import { habitsCard, isDone, streakCard, habitsPage } from './habits.js';
 import { quickAdd } from './quickadd.js';
 import { takeProgressPhoto, progressPage, weightPage } from './progress.js';
 import { trendsPage, metabolism } from './trends.js';
@@ -512,6 +512,7 @@ export function homePage() {
     ],
       restday: () => tabOn('workout') && !state.active ? restBanner(() => goTab('workout')) : null,
       daily: () => habitsCard(openGoals),
+      streak: () => streakCard(() => (tabOn('habits') ? goTab('habits') : push(habitsPage))),
       next: () => nextCard(),
       week: () => weekCard(),
       macros: () => macrosCard(t),

@@ -187,6 +187,7 @@ export const HOME_SECTIONS = [
   { id: 'rings', name: 'Goal tiles', sub: 'Your goals for today or the week' },
   { id: 'restday', name: 'Rest-day check', sub: 'How your week is going on rest days' },
   { id: 'daily', name: 'Daily goals', sub: 'Slide to mark your daily goals done' },
+  { id: 'streak', name: 'Daily goals streak', sub: 'Days in a row with every goal done, and your last few months' },
   { id: 'next', name: 'Next workout', sub: 'Your next plan, ready to start' },
   { id: 'week', name: 'This week', sub: 'Workouts done against your weekly goal' },
   { id: 'macros', name: 'Calories & macros', sub: 'Today’s calories, protein, carbs and fat' },

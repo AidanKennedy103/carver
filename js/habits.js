@@ -164,6 +164,48 @@ export function rate(g, n = 30) {
   return of ? done / of : 0;
 }
 
+// ---------- All your daily goals together (the Home streak card) ----------
+
+/** Share of the goals you had that day that got done (null before you had any). */
+export function dayShare(k) {
+  const list = habits().filter((g) => habitStart(g) <= k);
+  return list.length ? list.filter((g) => isDone(g, k)).length / list.length : null;
+}
+/** Days in a row with every daily goal done (today not done yet doesn't break it). */
+export function allStreak(today = ymd()) {
+  let n = 0, k = dayShare(today) === 1 ? today : addDays(today, -1);
+  while (dayShare(k) === 1) { n++; k = addDays(k, -1); }
+  return n;
+}
+function allBest() {
+  let best = 0, run = 0;
+  for (let i = 365; i >= 0; i--) { const k = addDays(ymd(), -i); run = dayShare(k) === 1 ? run + 1 : 0; best = Math.max(best, run); }
+  return best;
+}
+
+/** Home: your streak of full days, and the last 18 weeks as little blocks (darker = more done). */
+export function streakCard(onOpen) {
+  if (!habits().length) return null;
+  const today = ymd(), n = allStreak(), best = allBest();
+  const dow = (new Date(today + 'T12:00').getDay() + 6) % 7;
+  const start = addDays(today, -(7 * 17 + dow));
+  const cols = [];
+  for (let w = 0; w < 18; w++) cols.push(h('div.hs-col', Array.from({ length: 7 }, (_, d) => {
+    const k = addDays(start, w * 7 + d), f = k > today ? null : dayShare(k);
+    return h('i.hs-cell' + (k > today ? '.none' : f == null ? '.pre' : f === 1 ? '.full' : f > 0 ? '.part' : '') + (k === today ? '.today' : ''));
+  })));
+  const left = dayShare(today) === 1 ? 'All done today' : `${habits().filter((g) => !isDone(g, today)).length} left today`;
+  return [
+    h('div.section-head', h('h2.section-title', 'Daily goals streak')),
+    h('button.card.hs-card', { onclick: onOpen, 'aria-label': `${n} day streak. Open daily goals` },
+      h('div.hs-top',
+        h('span.hs-flame' + (n ? '.on' : ''), icon('flame', 20)),
+        h('div.hs-num', h('b', n), h('span', n === 1 ? ' day' : ' days')),
+        h('div.hs-meta', h('span', left), best > n ? h('span', `Best ${best}`) : n ? h('span.gold-text', 'Your best yet') : null)),
+      h('div.hs-grid', cols)),
+  ];
+}
+
 // ---------- Becoming automatic ----------
 // A UCL study (Lally et al., 2010) found a new daily habit took 66 days on average to
 // feel automatic (anywhere from 18 to 254), and that missing a day now and then didn't
