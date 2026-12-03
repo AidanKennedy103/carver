@@ -320,15 +320,36 @@ async function syncPhotos() {
 
 // ---------- Shared food database ----------
 
-/** Load foods other people added. Works without signing in. */
-export async function pullFoods() {
-  if (!enabled()) return;
+/**
+ * Load foods other people added. Works without signing in.
+ * The list is kept on the phone, so usually this only asks for foods added since the last time
+ * (often none). Once a week it fetches the whole list, to pick up foods that were edited or removed.
+ */
+const FOODS_FULL_EVERY = 7 * 864e5, FOODS_MIN_GAP = 10 * 6e4;
+let pullingFoods = false;
+export async function pullFoods({ full = false } = {}) {
+  if (!enabled() || pullingFoods) return;
+  let mark = {};
+  try { mark = JSON.parse(localStorage.getItem('carver.foodsync') || '{}'); } catch { /* none yet */ }
+  const have = sharedFoods();
+  const whole = full || !mark.newest || !have.length || Date.now() - (mark.full || 0) > FOODS_FULL_EVERY;
+  if (!whole && Date.now() - (mark.at || 0) < FOODS_MIN_GAP) return;   // checked a few minutes ago
+  pullingFoods = true;
   try {
     const db = await client();
-    const { data, error } = await db.from('carver_foods').select('id, data').order('created_at', { ascending: false }).limit(5000);
+    let q = db.from('carver_foods').select('id, data, created_at').order('created_at', { ascending: false }).limit(5000);
+    if (!whole) q = q.gte('created_at', mark.newest);
+    const { data, error } = await q;
     if (error || !data) return;
-    setSharedFoods(data.map((r) => ({ ...r.data, id: r.id, shared: true, custom: false, cat: 'Community' })));
-  } catch { /* offline: keep the cached list */ }
+    const fresh = data.map((r) => ({ ...r.data, id: r.id, shared: true, custom: false, cat: 'Community' }));
+    const newest = data[0]?.created_at || mark.newest || null;
+    if (whole) setSharedFoods(fresh);
+    else if (fresh.length) {
+      const ids = new Set(fresh.map((f) => f.id));
+      setSharedFoods([...fresh, ...have.filter((f) => !ids.has(f.id))].slice(0, 5000));
+    }
+    try { localStorage.setItem('carver.foodsync', JSON.stringify({ newest, at: Date.now(), full: whole ? Date.now() : mark.full })); } catch { /* storage full */ }
+  } catch { /* offline: keep the saved list */ } finally { pullingFoods = false; }
 }
 
 /** Add a food to the shared database (signed in only). Returns true if it was sent. */
