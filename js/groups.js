@@ -388,9 +388,11 @@ async function toggleReact(e, kind, redraw) {
     const q = mine ? db.from('carver_reactions').delete().eq('event_id', e.id).eq('user_id', me).eq('kind', kind) : db.from('carver_reactions').insert({ event_id: e.id, kind });
     const { error } = await q;
     if (error && !/duplicate/i.test(error.message || '')) throw error;   // already there counts as saved
-  } catch {
+  } catch (err) {
     e.reacts = before; redraw();
-    toast('Couldn’t save that reaction. Are you online?');
+    console.warn('Reaction not saved', err);
+    // The server refusing the emoji means supabase/social4.sql hasn't been run; anything else is the connection
+    toast(/check constraint|23514|kind_check/i.test(`${err?.code} ${err?.message}`) ? 'The server needs an update before it can save hearts (supabase/social4.sql).' : 'Couldn’t save that reaction. Check your connection.');
   } finally { reactSaving = Date.now(); }
 }
 
