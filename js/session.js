@@ -473,6 +473,20 @@ export function showSummary(w, prs, changes = []) {
   const preview = h('div.card.post-card.sum-preview');
   const chips = h('div.sum-chips');
   const poses = h('div.sum-poses');
+  // A PR that could go on the bell curve, but the profile has no sex or age yet: ask right under the post
+  const rankAsk = h('div');
+  const drawRankAsk = () => {
+    const needs = groups?.rankNeeds(cur());
+    if (!needs?.length) { fill(rankAsk); return; }
+    const setP = (k, v) => { commit((st) => { st.profile[k] = v; }); drawRankAsk(); drawChips(); drawPreview(); };
+    const age = h('input.field.rank-age', { placeholder: 'Age', inputmode: 'numeric', maxlength: 2, 'aria-label': 'Your age',
+      onchange: (ev) => { const a = parseInt(ev.target.value, 10); if (a > 12 && a < 100) setP('birthYear', new Date().getFullYear() - a); } });
+    fill(rankAsk, h('div.rank-ask',
+      h('div.rank-ask-text', h('b', 'See where your PR ranks'), h('span', 'On a bell curve of lifters your sex and age. Saved to your profile.')),
+      h('div.rank-ask-row',
+        needs.includes('sex') ? h('div.segment', [['m', 'Male'], ['f', 'Female']].map(([v, l]) => h('button', { onclick: () => setP('sex', v) }, l))) : null,
+        needs.includes('age') ? age : null)));
+  };
   const drawPoses = () => {
     if (!groups) return;
     const now = cur().post?.pose || 'stance';
@@ -538,6 +552,7 @@ export function showSummary(w, prs, changes = []) {
     h('div.sheet-head', h('span'), h('div.sheet-title', 'Workout complete'), h('span')),
     h('div.sum-body',
     preview,
+    rankAsk,
     h('div.sum-fields', title, note),
     h('div.sum-label', 'Pose'),
     poses,
@@ -560,7 +575,7 @@ export function showSummary(w, prs, changes = []) {
     actions,
   ), { full: true, onClose: () => { if (cur().post?.draft) { commit((st) => { const x = st.workouts.find((y) => y.id === id); if (x) x.post = { ...x.post, draft: null }; }); groups?.publish(); } } });
   drawChips(); drawPhoto(); drawActions();
-  import('./groups.js').then((m) => { groups = m; drawPreview(); drawActions(); drawChips(); drawPoses(); }).catch(() => {});
+  import('./groups.js').then((m) => { groups = m; drawPreview(); drawActions(); drawChips(); drawPoses(); drawRankAsk(); }).catch(() => {});
 }
 
 // ---------- Quick check: tick off each exercise, no weights or reps to fill in ----------

@@ -2914,3 +2914,12 @@ body { letter-spacing: 0; }
 .sum-pose { flex: none; display: grid; justify-items: center; gap: 4px; width: 84px; padding: 8px 4px 6px; border-radius: 14px; background: var(--surface-2); font-size: 11.5px; font-weight: 600; color: var(--muted); }
 .sum-pose img { height: 64px; width: auto; max-width: 100%; display: block; }
 .sum-pose.on { box-shadow: inset 0 0 0 2px var(--gold); color: var(--text); }
+
+/* After a workout: ask for sex and age so a PR can go on the bell curve */
+.rank-ask { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--gold-tint-2); border: .5px solid rgba(227, 176, 75, .28); display: grid; gap: 10px; }
+:root[data-theme="light"] .rank-ask { background: var(--gold-bg); }
+.rank-ask-text b { display: block; font-size: 15px; }
+.rank-ask-text span { font-size: 13px; color: var(--muted); }
+.rank-ask-row { display: flex; gap: 8px; align-items: center; }
+.rank-ask-row .segment { flex: 1; margin: 0; }
+.rank-age { width: 76px; flex: none; text-align: center; margin: 0; }

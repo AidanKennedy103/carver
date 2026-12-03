@@ -244,11 +244,12 @@ const normCdf = (z) => { const t = 1 / (1 + 0.3275911 * Math.abs(z) / Math.SQRT2
 /** The best-ranked PR in a workout: { n: 'Bench', p: 78, g: 'Men 25–34', z, kg: estimated 1-rep max }, or null without your sex, age and weight. */
 function prRank(w) {
   const p = state.profile || {};
-  const bw = [...(state.body?.weights || [])].sort((a, b) => b.ts - a.ts)[0]?.kg;
-  if (!(p.sex === 'm' || p.sex === 'f') || !p.birthYear || !bw) return null;
+  if (!(p.sex === 'm' || p.sex === 'f') || !p.birthYear) return null;
   const age = new Date(w.start || Date.now()).getFullYear() - p.birthYear;
   const band = AGE_BANDS.find(([top]) => age <= top);
   const ref = p.sex === 'f' ? 62 : 80;
+  // your latest weigh-in; without one, an average-sized lifter
+  const bw = [...(state.body?.weights || [])].sort((a, b) => b.ts - a.ts)[0]?.kg || ref;
   let best = null;
   for (const e of w.exercises || []) {
     const lift = RANK_LIFTS[e.exId];
@@ -261,6 +262,13 @@ function prRank(w) {
     if (!best || pct > best.p) best = { n: lift.n, p: pct, g: `${p.sex === 'f' ? 'Women' : 'Men'} ${band[1]}`, z: Math.round(z * 100) / 100, kg: Math.round(top * 10) / 10 };
   }
   return best;
+}
+/** A workout with a PR that could be ranked: what the profile still needs for it ('sex', 'age'). null when there's nothing to rank. */
+export function rankNeeds(w) {
+  const ranked = (w.exercises || []).some((e) => RANK_LIFTS[e.exId] && workSetsOf(e).length && (w.prList || []).some((x) => x.exId === e.exId));
+  if (!ranked) return null;
+  const p = state.profile || {};
+  return [!(p.sex === 'm' || p.sex === 'f') && 'sex', !p.birthYear && 'age'].filter(Boolean);
 }
 /** Whether a workout has a PR that can be ranked (for the after-workout page). */
 export const hasRank = (w) => !!prRank(w);
