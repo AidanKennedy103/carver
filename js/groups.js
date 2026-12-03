@@ -7,7 +7,7 @@
 // summary every Monday morning, and sends phone notifications for all of it.
 // Each person picks what they share with each group.
 
-import { h, fill, icon, push, navBar, sheet, toast, actionSheet, confirmBox, promptBox, fmtDate, fmtNum, fmtDurationWords, swipe } from './ui.js';
+import { h, fill, icon, push, pop, navBar, sheet, toast, actionSheet, confirmBox, promptBox, fmtDate, fmtNum, fmtDurationWords, swipe } from './ui.js';
 import { state, commit, ymd, addDays, dayTotals, weekStart, workoutStats, exercise, toDisplay, unit, DAY_SHORT, kcalHit, foodAim, tabOn, gymWorkouts } from './store.js';
 import { client, enabled, account } from './cloud.js';
 import { signInSheet } from './account.js';
@@ -696,7 +696,8 @@ export function groupsScreen({ tab = false, sections = null, only = null } = {})
     const row = (e) => eventRow(e, { time: 'clock', actions: { redraw: draw, remove: e.me && !e.merged ? () => deletePost(e).then((ok) => ok && refresh()) : null } });
 
     fill(body,
-      only ? navBar({ title: '', backLabel: tab ? 'Social' : 'Groups' })
+      account() && g ? null
+        : only ? navBar({ title: '', backLabel: tab ? 'Social' : 'Groups' })
         : navBar({ title: tab ? 'Social' : 'Groups', back: !tab, backLabel: 'Home', large: true, wip: true, right: [tab ? goalsButton() : null, h('button.icon-btn.gold-text', { onclick: addMenu, 'aria-label': 'Make or join a group' }, icon('plus', 24))] }),
       !account()
         ? h('button.card.empty-plan', { onclick: signInSheet }, h('div.empty-title', 'Sign in first'), h('div.empty-text', 'Groups need an account so friends can see your posts.'))
@@ -708,7 +709,12 @@ export function groupsScreen({ tab = false, sections = null, only = null } = {})
           : groupSpace(g, raw, members, days, row),
       h('div.bottom-space' + (gtab === 'feed' && g ? '.chat-space' : '')),
     );
-    if (gtab === 'feed' && g && stick) requestAnimationFrame(() => { body.scrollTop = body.scrollHeight; stick = false; });
+    // The space under the chat is exactly what the message bar covers, so nothing hides behind it
+    if (gtab === 'feed' && g) requestAnimationFrame(() => {
+      const bar = body.querySelector('.chat-bar'), sp = body.querySelector('.chat-space');
+      if (bar && sp) sp.style.height = `${Math.max(0, window.innerHeight - bar.getBoundingClientRect().top) + 10}px`;
+      if (stick) { body.scrollTop = body.scrollHeight; stick = false; }
+    });
   }
   /** Inside a group: a small header, the gym banner when someone's going, then Feed / Wins / Members. One + button does the rest. */
   function groupSpace(g, raw, members, days, row) {
@@ -730,23 +736,25 @@ export function groupsScreen({ tab = false, sections = null, only = null } = {})
       avatar(m.name, m.user_id),
       h('span.gs-member-text', h('b', m.user_id === me ? `${m.name} (you)` : m.name), h('span', [m.joined_at ? `Joined ${fmtDate(Date.parse(m.joined_at), { month: 'short', year: 'numeric' })}` : null, `${thisWeek(m.user_id)} this week`].filter(Boolean).join(' · '))),
       activeToday.has(m.user_id) ? h('span.gs-active', 'Active today') : h('span.card-go', '›'))));
-    else content = [weekStrip(g, raw, people), chatView(g, raw)];
+    else content = chatView(g, raw);
     const shown = people.slice(0, 4);
+    const inChat = gtab === 'feed';
+    const back = !inChat ? () => { gtab = 'feed'; stick = true; draw(); } : only ? pop : null;
     return [
-      h('div.gs-head',
-        h('div.gs-head-text', h('div.gs-name', g.name),
-          h('button.gs-faces', { onclick: () => { gtab = 'members'; draw(); }, 'aria-label': 'Members' },
+      h('div.chat-head',
+        h('div.ch-row',
+          back ? h('button.ch-back', { onclick: back, 'aria-label': inChat ? 'Back' : 'Back to chat' }, icon('back', 22)) : null,
+          h('button.ch-title', { onclick: () => { gtab = 'members'; draw(); }, 'aria-label': 'Members' },
             h('span.gs-stack', shown.map((m) => avatar(m.name, m.user_id))),
-            h('span.gs-meta', `${people.length} member${people.length === 1 ? '' : 's'}${activeToday.size ? ` · ${activeToday.size} active today` : ''}`))),
-        h('button.icon-btn', { onclick: () => groupSettings(g, refresh), 'aria-label': 'Group settings' }, icon('gear'))),
+            h('span.ch-text',
+              h('b', inChat ? g.name : gtab === 'wins' ? 'Wins' : 'Members'),
+              h('span', inChat ? `${people.length} member${people.length === 1 ? '' : 's'}${activeToday.size ? ` · ${activeToday.size} active today` : ''}` : g.name))),
+          h('button.icon-btn', { onclick: () => groupSettings(g, refresh, only ? null : addMenu), 'aria-label': 'Group settings' }, icon('gear'))),
+        inChat ? weekStrip(g, raw, people) : null),
       atGym.length ? h('button.card.gs-live', { onclick: () => gymPing(g, refresh) },
         h('span.gs-dot'), h('span.gs-live-text', h('b', names(atGym)), atGym.length === 1 && atGym[0].user_id !== me ? ' is' : ' are', ' heading to the gym'), h('span.gs-join', 'Join')) : null,
       pushNudge(),
-      h('div.segment.gs-tabs', tabs.map(([v, l]) => h('button' + (gtab === v ? '.on' : ''), { onclick: () => { gtab = v; draw(); } }, l))),
       content,
-      h('div.group-foot',
-        h('button.link.small-link', { onclick: () => invite(g) }, 'Invite friends'),
-        only ? null : h('button.link.small-link', { onclick: addMenu }, 'Make or join another group')),
       gtab === 'feed' ? chatBar(g) : h('button.gs-fab', { onclick: () => plusMenu(g), 'aria-label': 'Post, share or challenge' }, icon('plus', 26)),
     ];
   }
@@ -757,7 +765,7 @@ export function groupsScreen({ tab = false, sections = null, only = null } = {})
     const n = (uid) => raw.filter((e) => e.user_id === uid && (e.kind === 'workout' || e.kind === 'cardio') && ymd(Date.parse(e.created_at)) >= mon).length;
     const list = people.map((m) => ({ ...m, n: n(m.user_id) })).sort((a, b) => b.n - a.n);
     const top = list[0]?.n && list[0].n > (list[1]?.n ?? -1) ? list[0].user_id : null;   // a tie has no crown
-    return h('button.week-strip', { onclick: () => { gtab = 'wins'; draw(); }, 'aria-label': 'This week. Open Wins' },
+    return h('button.chat-week', { onclick: () => { gtab = 'wins'; draw(); }, 'aria-label': 'This week. Open Wins' },
       h('span.ws-k', 'This week'),
       h('span.ws-people', list.map((m) => h('span.ws-p' + (m.user_id === top ? '.top' : ''),
         avatar(m.name, m.user_id), h('b', m.n),
@@ -970,13 +978,14 @@ function activityScreen(g, days, row) {
 }
 
 /** Invite code, what I share, notifications, leaving. */
-function groupSettings(g, after) {
+function groupSettings(g, after, more = null) {
   const s = sheet(h('div.form',
     h('div.sheet-head', h('span'), h('div.sheet-title', g.name), h('button.link.strong', { onclick: () => s.close() }, 'Done')),
     h('div.group',
       h('div.group-row', h('span', 'Invite code'), h('b.gold-text.code-big', g.code)),
       h('button.group-row', { onclick: () => invite(g) }, h('span', 'Send an invite'), h('span.row-val', '›')),
-      h('button.group-row', { onclick: () => { s.close(); sharesSheet(g, after); } }, h('span', 'What I share'), h('span.row-val', '›'))),
+      h('button.group-row', { onclick: () => { s.close(); sharesSheet(g, after); } }, h('span', 'What I share'), h('span.row-val', '›')),
+      more ? h('button.group-row', { onclick: () => { s.close(); more(); } }, h('span', 'Make or join another group'), h('span.row-val', '›')) : null),
     h('label.form-label', 'Notifications'),
     h('section.card.push-card', pushRow()),
     h('button.link.red-text.leave', { onclick: () => { s.close(); leaveGroup(g).then((ok) => ok && after()); } }, 'Leave group'),
