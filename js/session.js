@@ -460,7 +460,7 @@ export function feelPicker(w, after) {
 }
 
 // What can be switched off on the post
-const POST_STATS = [['mins', 'Time'], ['kg', 'Volume'], ['sets', 'Sets'], ['prs', 'PRs'], ['wt', 'Weights']];
+const POST_STATS = [['mins', 'Time'], ['kg', 'Volume'], ['sets', 'Sets'], ['prs', 'PRs'], ['wt', 'Weights'], ['rank', 'PR rank']];
 
 /**
  * After a workout: the group post as it will look, which you can change (name, caption,
@@ -481,7 +481,7 @@ export function showSummary(w, prs, changes = []) {
   };
   const drawChips = () => {
     const p = cur().post || {}, hide = new Set(p.hide || []);
-    fill(chips, POST_STATS.map(([k, label]) => {
+    fill(chips, POST_STATS.filter(([k]) => k !== 'rank' || groups?.hasRank(cur())).map(([k, label]) => {
       const on = k === 'wt' ? p.wt !== false : !hide.has(k);
       return h('button.sum-chip' + (on ? '.on' : ''), { 'aria-pressed': String(on), onclick: () => {
         if (k === 'wt') setPost({ wt: on ? false : true });
@@ -550,7 +550,7 @@ export function showSummary(w, prs, changes = []) {
     w.planId ? null : h('button.btn.dark.wide.summary-plan', { onclick: () => { s.close(); saveAsPlan(w); } }, 'Save as a plan to repeat it'),
   ), { full: true, onClose: () => { if (cur().post?.draft) { commit((st) => { const x = st.workouts.find((y) => y.id === id); if (x) x.post = { ...x.post, draft: null }; }); groups?.publish(); } } });
   drawChips(); drawPhoto(); drawActions();
-  import('./groups.js').then((m) => { groups = m; drawPreview(); drawActions(); }).catch(() => {});
+  import('./groups.js').then((m) => { groups = m; drawPreview(); drawActions(); drawChips(); }).catch(() => {});
 }
 
 // ---------- Quick check: tick off each exercise, no weights or reps to fill in ----------

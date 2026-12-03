@@ -8,7 +8,7 @@
 // Each person picks what they share with each group.
 
 import { h, fill, icon, push, pop, navBar, sheet, toast, actionSheet, confirmBox, promptBox, fmtDate, fmtNum, fmtDurationWords, swipe } from './ui.js';
-import { state, commit, ymd, addDays, dayTotals, weekStart, workoutStats, exercise, toDisplay, unit, DAY_SHORT, kcalHit, foodAim, tabOn, gymWorkouts } from './store.js';
+import { state, commit, ymd, addDays, dayTotals, weekStart, workoutStats, exercise, toDisplay, unit, DAY_SHORT, kcalHit, foodAim, tabOn, gymWorkouts, e1rm } from './store.js';
 import { client, enabled, account } from './cloud.js';
 import { signInSheet } from './account.js';
 import { activityType } from './fitness.js';
@@ -233,6 +233,38 @@ const STATUE_NAME = { chest: 'Chest', back: 'Back', shoulders: 'Shoulders', bice
   glutes: 'Glutes', calves: 'Calves', core: 'Abs', traps: 'Traps', lowerback: 'Lower back', obliques: 'Obliques' };
 const workSetsOf = (e) => (e.sets || []).filter((s) => s.done && s.type !== 'w');
 
+// ----- Where a PR lands among gym-goers of your sex and age (an estimate) -----
+// Typical 1-rep max as a multiple of bodyweight for lifters aged 25–34 at 80 kg (men) or 62 kg (women):
+// about where common strength standards put "intermediate", stronger than half of people who lift.
+// Heavier people lift more, but not in proportion (bodyweight^0.67); strength eases off with age.
+const RANK_LIFTS = { bench: { n: 'Bench', m: 1.15, f: 0.65 }, squat: { n: 'Squat', m: 1.5, f: 1.05 }, deadlift: { n: 'Deadlift', m: 1.8, f: 1.25 }, ohp: { n: 'OHP', m: 0.7, f: 0.45 } };
+const AGE_BANDS = [[24, '18–24', 0.93], [34, '25–34', 1], [44, '35–44', 0.97], [54, '45–54', 0.9], [200, '55+', 0.8]];
+const SPREAD = 0.3;   // how widely lifters vary (log scale): beginner ≈ 5th percentile, elite ≈ 95th
+const normCdf = (z) => { const t = 1 / (1 + 0.3275911 * Math.abs(z) / Math.SQRT2); const e = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-z * z / 2); return z >= 0 ? (1 + e) / 2 : (1 - e) / 2; };
+/** The best-ranked PR in a workout: { n: 'Bench', p: 78, g: 'Men 25–34', z, kg: estimated 1-rep max }, or null without your sex, age and weight. */
+function prRank(w) {
+  const p = state.profile || {};
+  const bw = [...(state.body?.weights || [])].sort((a, b) => b.ts - a.ts)[0]?.kg;
+  if (!(p.sex === 'm' || p.sex === 'f') || !p.birthYear || !bw) return null;
+  const age = new Date(w.start || Date.now()).getFullYear() - p.birthYear;
+  const band = AGE_BANDS.find(([top]) => age <= top);
+  const ref = p.sex === 'f' ? 62 : 80;
+  let best = null;
+  for (const e of w.exercises || []) {
+    const lift = RANK_LIFTS[e.exId];
+    if (!lift || !(w.prList || []).some((x) => x.exId === e.exId)) continue;
+    const top = Math.max(0, ...workSetsOf(e).map((x) => e1rm(x.weight, x.reps)));
+    if (!top) continue;
+    const typical = lift[p.sex] * ref * Math.pow(bw / ref, 0.67) * band[2];
+    const z = Math.max(-2.9, Math.min(2.9, Math.log(top / typical) / SPREAD));
+    const pct = Math.max(1, Math.min(99, Math.round(normCdf(z) * 100)));
+    if (!best || pct > best.p) best = { n: lift.n, p: pct, g: `${p.sex === 'f' ? 'Women' : 'Men'} ${band[1]}`, z: Math.round(z * 100) / 100, kg: Math.round(top * 10) / 10 };
+  }
+  return best;
+}
+/** Whether a workout has a PR that can be ranked (for the after-workout page). */
+export const hasRank = (w) => !!prRank(w);
+
 /** What a finished workout looks like as a group post. */
 function workoutPost(w) {
   const st = workoutStats(w);
@@ -260,6 +292,8 @@ function workoutPost(w) {
   if (hide.has('mins')) delete out.mins;
   if (hide.has('kg')) out.kg = null;
   if (hide.has('sets')) delete out.sets;
+  const rank = hide.has('prs') || hide.has('rank') ? null : prRank(w);
+  if (rank) out.rank = rank;
   if (hide.has('prs')) { out.prs = []; out.ex = out.ex.map(({ pr, ...x }) => x); }
   if (p.wt != null) out.wt = p.wt;   // weights on or off for this post (otherwise each group's "Show my numbers" decides)
   return out;
@@ -268,8 +302,8 @@ function workoutPost(w) {
 /** A workout as one group sees it: no PRs if you don't share them, no weights unless you show your numbers. */
 function forGroup(data, gr) {
   const { wt, ...rest } = data;
-  let d = gr.shares?.prs === false ? { ...rest, prs: [], ex: rest.ex?.map(({ pr, ...x }) => x) } : rest;
-  if (!(wt ?? gr.shares?.numbers === true)) d = { ...d, kg: null, prs: (d.prs || []).map((p) => ({ ex: p.ex, kind: p.kind })), ex: d.ex?.map(({ kg, r, ...x }) => x) };
+  let d = gr.shares?.prs === false ? { ...rest, prs: [], rank: undefined, ex: rest.ex?.map(({ pr, ...x }) => x) } : rest;
+  if (!(wt ?? gr.shares?.numbers === true)) d = { ...d, kg: null, prs: (d.prs || []).map((p) => ({ ex: p.ex, kind: p.kind })), ex: d.ex?.map(({ kg, r, ...x }) => x), rank: d.rank && { ...d.rank, kg: undefined } };
   return d;
 }
 
@@ -303,7 +337,7 @@ export async function postFinished(w, photo = null) {
 /** How the post will look, for the after-workout page. */
 export function workoutPreview(w, photoUrl = null) {
   let data = workoutPost(w);
-  if (data.wt === false) data = { ...data, kg: null, ex: data.ex.map(({ kg, r, ...x }) => x) };
+  if (data.wt === false) data = { ...data, kg: null, ex: data.ex.map(({ kg, r, ...x }) => x), rank: data.rank && { ...data.rank, kg: undefined } };
   const e = { id: 'preview', who: state.profile.name?.trim() || 'You', user_id: account()?.id || '', me: true, created_at: new Date().toISOString(), data: { ...data, photoUrl } };
   return workoutCard(e, { time: 'clock', actions: null });
 }
@@ -582,6 +616,24 @@ export function statue(mus = {}) {
     hit.map(([k, lv], i) => h('i.st-m.lv' + lv, { style: { WebkitMaskImage: `url(img/statue/${k}.png)`, maskImage: `url(img/statue/${k}.png)`, animationDelay: `${150 + i * 110}ms` } })));
 }
 
+/** A PR on a bell curve of lifters the same sex and age: everyone it beats is shaded gold. */
+function rankCard(r) {
+  const W = 300, B = 50, z0 = Math.max(-2.9, Math.min(2.9, r.z || 0));
+  const x = (z) => ((z + 3) / 6) * W, y = (z) => B - Math.exp(-z * z / 2) * 40;
+  let line = '', area = `M${x(-3)},${B}`;
+  for (let z = -3; z <= 3.001; z += 0.1) {
+    line += `${line ? 'L' : 'M'}${x(z).toFixed(1)},${y(z).toFixed(1)}`;
+    if (z <= z0) area += `L${x(z).toFixed(1)},${y(z).toFixed(1)}`;
+  }
+  area += `L${x(z0).toFixed(1)},${y(z0).toFixed(1)}L${x(z0).toFixed(1)},${B}Z`;
+  const svg = h('div.rank-curve');
+  svg.innerHTML = `<svg viewBox="0 0 ${W} 56" preserveAspectRatio="none" aria-hidden="true"><path d="${area}" style="fill:var(--gold-bg-2)"/><path d="${line}" style="fill:none;stroke:var(--muted);stroke-width:1.5" vector-effect="non-scaling-stroke"/><line x1="0" x2="${W}" y1="${B}" y2="${B}" style="stroke:var(--line-2)" vector-effect="non-scaling-stroke"/><line x1="${x(z0)}" x2="${x(z0)}" y1="${y(z0) - 6}" y2="${B}" style="stroke:var(--gold-hi);stroke-width:2.5" vector-effect="non-scaling-stroke"/></svg><i style="left:${(x(z0) / W) * 100}%;top:${((y(z0) - 6) / 56) * 100}%"></i>`;
+  return h('div.rank', { role: 'img', 'aria-label': `${r.n} PR: stronger than about ${r.p}% of ${r.g.toLowerCase()} who lift` },
+    h('div.rank-top', h('b', `${r.n} PR · stronger than `, h('em', `${r.p}%`)), h('span', r.g)),
+    svg,
+    h('div.rank-foot', h('span', 'Beginner'), h('span', r.kg ? `Est. 1-rep max ${Math.round(+toDisplay(r.kg))} ${unit()}` : 'An estimate'), h('span', 'Elite')));
+}
+
 /** A finished workout, Strava style: stats, the statue lit up where it hit, then the exercises. */
 function workoutCard(e, { time, actions }) {
   const d = e.data || {};
@@ -613,6 +665,7 @@ function workoutCard(e, { time, actions }) {
     d.photo ? groupPhoto(d.photo) : d.photoUrl ? h('img.feed-photo', { src: d.photoUrl, alt: 'Workout photo' }) : null,
     statue(d.mus),
     tags.length ? h('div.wc-tags', tags.map((t) => h('span', t))) : null,
+    d.rank ? rankCard(d.rank) : null,
     exs.length ? list : null,
     actions ? postActions(e, actions.redraw, actions.remove, actions.noReply ? false : actions.reply) : null);
 }
