@@ -464,7 +464,8 @@ export function sparkline(values, { color = COLORS.gold, height = 36 } = {}) {
   const pts = values.map((v, i) => [2 + (i / (values.length - 1)) * (W - 4), 3 + (1 - (v - lo) / (hi - lo || 1)) * (H - 6)]);
   svg.append(s('path', { d: pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' '), fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', 'vector-effect': 'non-scaling-stroke' }));
   const last = pts[pts.length - 1];
-  svg.append(s('circle', { cx: last[0], cy: last[1], r: 3, fill: color }));
+  // The line stretches to the card's width, so a circle would stretch into a smear: a zero-length round-capped stroke stays a dot
+  svg.append(s('path', { d: `M${last[0].toFixed(1)} ${last[1].toFixed(1)}h0`, stroke: color, 'stroke-width': 6, 'stroke-linecap': 'round', 'vector-effect': 'non-scaling-stroke' }));
   return svg;
 }
 
