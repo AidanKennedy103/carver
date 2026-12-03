@@ -2758,3 +2758,14 @@ body { letter-spacing: 0; }
 .wk-tile b { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wk-tile span { font-size: 11px; color: var(--muted); }
 .wk-exs { margin-top: 8px; font-size: 13px; color: var(--text-2); line-height: 1.35; }
+
+/* Group chat: this week, pinned over the messages */
+.week-strip { position: sticky; top: calc(var(--safe-top) + 8px); z-index: 3; display: flex; align-items: center; gap: 10px; width: 100%; margin: 0 0 8px; padding: 8px 12px; border-radius: 14px; background: var(--surface); border: .5px solid var(--line); text-align: left; color: var(--text); box-shadow: 0 6px 14px -8px rgba(0, 0, 0, .5); }
+.ws-k { font-size: 12px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.ws-people { flex: 1; display: flex; gap: 12px; overflow-x: auto; scrollbar-width: none; }
+.ws-people::-webkit-scrollbar { display: none; }
+.ws-p { display: inline-flex; align-items: center; gap: 5px; flex: none; }
+.ws-p .av { width: 24px; height: 24px; font-size: 11px; }
+.ws-p b { font-size: 14px; font-variant-numeric: tabular-nums; }
+.ws-p.top b { color: var(--gold); }
+.ws-crown { color: var(--gold); display: inline-flex; margin-left: -2px; }

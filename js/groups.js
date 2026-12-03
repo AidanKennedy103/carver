@@ -730,7 +730,7 @@ export function groupsScreen({ tab = false, sections = null, only = null } = {})
       avatar(m.name, m.user_id),
       h('span.gs-member-text', h('b', m.user_id === me ? `${m.name} (you)` : m.name), h('span', [m.joined_at ? `Joined ${fmtDate(Date.parse(m.joined_at), { month: 'short', year: 'numeric' })}` : null, `${thisWeek(m.user_id)} this week`].filter(Boolean).join(' · '))),
       activeToday.has(m.user_id) ? h('span.gs-active', 'Active today') : h('span.card-go', '›'))));
-    else content = chatView(g, raw);
+    else content = [weekStrip(g, raw, people), chatView(g, raw)];
     const shown = people.slice(0, 4);
     return [
       h('div.gs-head',
@@ -749,6 +749,20 @@ export function groupsScreen({ tab = false, sections = null, only = null } = {})
         only ? null : h('button.link.small-link', { onclick: addMenu }, 'Make or join another group')),
       gtab === 'feed' ? chatBar(g) : h('button.gs-fab', { onclick: () => plusMenu(g), 'aria-label': 'Post, share or challenge' }, icon('plus', 26)),
     ];
+  }
+
+  /** Pinned over the chat: everyone's workouts this week, leader crowned. Tap for Wins. */
+  function weekStrip(g, raw, people) {
+    const mon = ymd(weekStart());
+    const n = (uid) => raw.filter((e) => e.user_id === uid && (e.kind === 'workout' || e.kind === 'cardio') && ymd(Date.parse(e.created_at)) >= mon).length;
+    const list = people.map((m) => ({ ...m, n: n(m.user_id) })).sort((a, b) => b.n - a.n);
+    const top = list[0]?.n && list[0].n > (list[1]?.n ?? -1) ? list[0].user_id : null;   // a tie has no crown
+    return h('button.week-strip', { onclick: () => { gtab = 'wins'; draw(); }, 'aria-label': 'This week. Open Wins' },
+      h('span.ws-k', 'This week'),
+      h('span.ws-people', list.map((m) => h('span.ws-p' + (m.user_id === top ? '.top' : ''),
+        avatar(m.name, m.user_id), h('b', m.n),
+        m.user_id === top ? h('span.ws-crown', icon('crown', 14)) : null))),
+      h('span.card-go', '›'));
   }
 
   // ----- The group as a chat: oldest at the top, newest at the bottom -----
