@@ -13,7 +13,7 @@ import { habitsCard, isDone } from './habits.js';
 import { quickAdd } from './quickadd.js';
 import { takeProgressPhoto, progressPage, weightPage } from './progress.js';
 import { trendsPage, metabolism } from './trends.js';
-import { logWeightSheet, latestWeight, change, trend } from './body.js';
+import { logWeightSheet, latestWeight, change, trend, weights } from './body.js';
 import { groupsCard } from './groups.js';
 import { activityType } from './fitness.js';
 import { enabled as cloudOn } from './cloud.js';
@@ -287,8 +287,12 @@ function calendar(redraw) {
 
 function progressCards() {
   const last = latestWeight();
-  const c30 = change(30);
-  const tr = trend().filter((p) => p.x > Date.now() - 90 * 864e5);
+  // The same as the Weight page: your actual weigh-ins over the period you picked there (3 months to start)
+  const days = [30, 91, 182, 365, 0].includes(state.settings.wtPeriod) ? state.settings.wtPeriod : 91;
+  const span = weights().filter((w) => !days || w.ts >= Date.now() - days * 864e5);
+  const c30 = span.length > 1 ? span[span.length - 1].kg - span[0].kg : null;
+  const periodWord = { 30: 'this month', 91: 'in 3 months', 182: 'in 6 months', 365: 'this year', 0: 'all time' }[days];
+  const tr = span.map((w) => ({ x: w.ts, y: w.kg }));
   const m = metabolism(28);
   const kcals = [];
   for (let i = 27; i >= 1; i--) { const t = dayTotals(ymd(Date.now() - i * 864e5)); if (t.entries) kcals.push(t.kcal); }
@@ -297,7 +301,7 @@ function progressCards() {
       h('div.orm-name', 'Weight', h('span.card-go', '›')),
       last
         ? [h('div.orm-val', bodyDisplay(last.kg), h('span.orm-unit', bodyUnit())),
-          h('div.orm-sub', c30 != null ? `${c30 > 0 ? '+' : c30 < 0 ? '−' : ''}${bodyDisplay(Math.abs(c30))} ${bodyUnit()} in 30 days` : 'Weight')]
+          h('div.orm-sub', c30 != null ? `${c30 > 0 ? '+' : c30 < 0 ? '−' : '±'}${bodyDisplay(Math.abs(c30))} ${bodyUnit()} ${periodWord}` : 'Weight')]
         : [h('div.orm-val.dim-val', '—'), h('div.orm-sub', 'Log your weight')],
       tr.length > 1 ? sparkline(tr.map((p) => p.y)) : null),
     h('button.card.orm-card.link-card', { onclick: () => push(trendsPage), 'aria-label': 'Open Trends: charts and metabolism' },
