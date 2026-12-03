@@ -340,6 +340,7 @@ function workoutScreen() {
     const prs = findPRs(done);
     done.prs = prs.length;
     done.prList = prs;
+    done.post = { draft: Date.now() };   // groups get it once you post it (or in 30 minutes)
     commit((s) => { s.workouts.unshift(done); s.active = null; });
     pop();
     showSummary(done, prs, progressAfter(done));
@@ -458,16 +459,83 @@ export function feelPicker(w, after) {
   return box;
 }
 
+// What can be switched off on the post
+const POST_STATS = [['mins', 'Time'], ['kg', 'Volume'], ['sets', 'Sets'], ['prs', 'PRs'], ['wt', 'Weights']];
+
+/**
+ * After a workout: the group post as it will look, which you can change (name, caption,
+ * which stats show, a photo), then Post or keep it private. Program changes and PRs follow.
+ */
 export function showSummary(w, prs, changes = []) {
-  const st = workoutStats(w);
-  const s = sheet(h('div.summary',
-    h('div.summary-burst', icon('trophy', 44)),
+  const id = w.id;
+  const cur = () => state.workouts.find((x) => x.id === id) || w;
+  let groups = null, photo = null, photoUrl = null;
+  const preview = h('div.card.post-card.sum-preview');
+  const chips = h('div.sum-chips');
+  const photoBox = h('div.sum-photo');
+  const actions = h('div.sum-actions');
+  const drawPreview = () => { if (groups) fill(preview, groups.workoutPreview(cur(), photoUrl)); };
+  const setPost = (patch) => {
+    commit((s) => { const x = s.workouts.find((y) => y.id === id); if (x) x.post = { ...(x.post || {}), ...patch }; });
+    drawPreview();
+  };
+  const drawChips = () => {
+    const p = cur().post || {}, hide = new Set(p.hide || []);
+    fill(chips, POST_STATS.map(([k, label]) => {
+      const on = k === 'wt' ? p.wt !== false : !hide.has(k);
+      return h('button.sum-chip' + (on ? '.on' : ''), { 'aria-pressed': String(on), onclick: () => {
+        if (k === 'wt') setPost({ wt: on ? false : true });
+        else { if (on) hide.add(k); else hide.delete(k); setPost({ hide: [...hide] }); }
+        drawChips();
+      } }, on ? icon('check', 13) : null, label);
+    }));
+  };
+  const picker = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async (ev) => {
+    const f = ev.target.files?.[0];
+    if (!f) return;
+    const { resize } = await import('./photos.js');
+    photo = await resize(f, 1400);
+    if (photoUrl) URL.revokeObjectURL(photoUrl);
+    photoUrl = URL.createObjectURL(photo);
+    drawPhoto(); drawPreview();
+  } });
+  const drawPhoto = () => fill(photoBox, photo
+    ? h('button.btn.dark.wide', { onclick: () => { photo = null; URL.revokeObjectURL(photoUrl); photoUrl = null; drawPhoto(); drawPreview(); } }, icon('close', 15), 'Remove photo')
+    : h('button.btn.dark.wide', { onclick: () => picker.click() }, icon('camera', 16), 'Add a photo'), picker);
+  const done = (how) => {
+    if (how === 'private') setPost({ skip: true, draft: null });
+    else if (cur().post?.draft) { setPost({ draft: null }); groups?.publish(); }
+    s.close();
+  };
+  const drawActions = () => {
+    const to = groups ? groups.postTargets() : [];
+    fill(actions, to.length && !w.past
+      ? [h('button.btn.gold.wide', { onclick: async (ev) => {
+          ev.currentTarget.disabled = true;
+          try {
+            const n = await groups.postFinished(cur(), photo);
+            setPost({ draft: null });
+            toast(n ? `Posted to ${n === 1 ? to[0].name : `${n} groups`}` : 'Already posted');
+            s.close();
+          } catch { ev.currentTarget.disabled = false; toast('Couldn’t post. Are you online?'); }
+        } }, to.length === 1 ? `Post to ${to[0].name}` : `Post to ${to.length} groups`),
+        h('button.link.sum-private', { onclick: () => done('private') }, 'Keep it private')]
+      : h('button.btn.gold.wide', { onclick: () => done() }, 'Done'));
+  };
+  const title = h('input.field', { value: w.post?.title || w.name || '', placeholder: 'Workout name', maxlength: 60, 'aria-label': 'Workout name',
+    oninput: (ev) => setPost({ title: ev.target.value.trim() || null }) });
+  const note = h('textarea.field.sum-note', { rows: 2, maxlength: 280, placeholder: 'How did it go?', 'aria-label': 'Caption',
+    oninput: (ev) => setPost({ note: ev.target.value.trim() || null }) }, w.post?.note || '');
+  const s = sheet(h('div.summary.sum-post',
     h('div.summary-title', 'Workout complete'),
-    h('div.summary-sub', w.name),
-    h('div.stats-row.big',
-      h('div.stat', h('span.stat-k', 'Duration'), h('span.stat-v', fmtDurationWords(st.duration))),
-      h('div.stat', h('span.stat-k', 'Volume'), h('span.stat-v', `${fmtNum(+toDisplay(st.volume) || 0)} ${unit()}`)),
-      h('div.stat', h('span.stat-k', 'Sets'), h('span.stat-v', st.sets))),
+    preview,
+    h('div.sum-edit',
+      h('div.section-label', 'Your post'),
+      title, note,
+      h('div.sum-label', 'Show on the post'),
+      chips,
+      photoBox),
+    actions,
     changes.length ? h('div.pr-list',
       h('div.section-label', 'Next time (your program)'),
       changes.map((c) => h('div.pr-row', h('span.chg.' + c.kind, icon(c.kind === 'down' ? 'down' : 'up', 16)),
@@ -479,10 +547,10 @@ export function showSummary(w, prs, changes = []) {
         h('span.pr-name', exercise(p.exId).name),
         h('span.pr-val', p.kind + ': ' + (p.kg != null ? `${toDisplay(p.kg)} ${unit()}` : `${p.reps} reps`))))) : null,
     w.past ? null : feelPicker(w),
-    h('button.btn.gold.wide', { onclick: () => s.close() }, 'Done'),
-    h('button.btn.dark.wide.summary-plan', { onclick: () => import('./groups.js').then((m) => m.postWorkout(w)) }, icon('users', 16), 'Post to a group'),
     w.planId ? null : h('button.btn.dark.wide.summary-plan', { onclick: () => { s.close(); saveAsPlan(w); } }, 'Save as a plan to repeat it'),
-  ));
+  ), { full: true, onClose: () => { if (cur().post?.draft) { commit((st) => { const x = st.workouts.find((y) => y.id === id); if (x) x.post = { ...x.post, draft: null }; }); groups?.publish(); } } });
+  drawChips(); drawPhoto(); drawActions();
+  import('./groups.js').then((m) => { groups = m; drawPreview(); drawActions(); }).catch(() => {});
 }
 
 // ---------- Quick check: tick off each exercise, no weights or reps to fill in ----------

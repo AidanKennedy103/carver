@@ -25,7 +25,7 @@ const tx = async (mode, fn) => {
 };
 
 /** Shrink a photo so a year of them fits comfortably. */
-async function resize(file, max) {
+export async function resize(file, max) {
   const img = await createImageBitmap(file).catch(async () => {
     const el = new Image();
     const u = URL.createObjectURL(file);

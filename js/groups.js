@@ -175,6 +175,7 @@ function happenings() {
   for (const w of state.workouts) {
     if ((w.end || w.start) < now - RECENT) break;   // newest first
     if (w.imported) continue;                         // history brought in from another app isn't news
+    if (w.post?.skip || (w.post?.draft && now - w.post.draft < 30 * 6e4)) continue;   // kept private, or still being edited
     out.push({ kind: 'workout', ref: 'w:' + w.id, share: 'workouts', data: workoutPost(w) });
   }
   for (const a of state.activities || []) {
@@ -250,15 +251,61 @@ function workoutPost(w) {
     const info = exercise(e.exId);
     return { n: info.name, s: s.length, kg: top.weight || null, r: top.reps || null, m: STATUE[info.muscle] || null, pr: (w.prList || []).some((p) => p.exId === e.exId) || undefined };
   }).filter(Boolean).slice(0, 12);
-  return { name: w.name || 'Workout', mins: Math.round(st.duration / 6e4), sets: st.sets, kg: Math.round(st.volume), exs: exs.slice(0, 12), mus, ex,
+  const out = { name: w.name || 'Workout', mins: Math.round(st.duration / 6e4), sets: st.sets, kg: Math.round(st.volume), exs: exs.slice(0, 12), mus, ex,
     prs: (w.prList || []).slice(0, 5).map((p) => ({ ex: exercise(p.exId).name, kind: p.kind, kg: p.kg, reps: p.reps })) };
+  // What you changed on the after-workout page: the name, a caption, which stats show
+  const p = w.post || {}, hide = new Set(p.hide || []);
+  if (p.title) out.name = p.title;
+  if (p.note) out.note = p.note;
+  if (hide.has('mins')) delete out.mins;
+  if (hide.has('kg')) out.kg = null;
+  if (hide.has('sets')) delete out.sets;
+  if (hide.has('prs')) { out.prs = []; out.ex = out.ex.map(({ pr, ...x }) => x); }
+  if (p.wt != null) out.wt = p.wt;   // weights on or off for this post (otherwise each group's "Show my numbers" decides)
+  return out;
 }
 
 /** A workout as one group sees it: no PRs if you don't share them, no weights unless you show your numbers. */
 function forGroup(data, gr) {
-  let d = gr.shares?.prs === false ? { ...data, prs: [] } : data;
-  if (gr.shares?.numbers !== true) d = { ...d, kg: null, prs: (d.prs || []).map((p) => ({ ex: p.ex, kind: p.kind })), ex: d.ex?.map(({ kg, r, ...rest }) => rest) };
+  const { wt, ...rest } = data;
+  let d = gr.shares?.prs === false ? { ...rest, prs: [], ex: rest.ex?.map(({ pr, ...x }) => x) } : rest;
+  if (!(wt ?? gr.shares?.numbers === true)) d = { ...d, kg: null, prs: (d.prs || []).map((p) => ({ ex: p.ex, kind: p.kind })), ex: d.ex?.map(({ kg, r, ...x }) => x) };
   return d;
+}
+
+/** The groups a finished workout goes to. */
+export const postTargets = () => (account() ? myGroups().filter((g) => g.shares?.workouts !== false) : []);
+
+/** Post a workout from its after-workout page, with an optional photo. Returns how many groups got it. */
+export async function postFinished(w, photo = null) {
+  const db = await client();
+  const done = new Set(cache('carver.posted') || []);
+  const rows = [];
+  for (const g of postTargets()) {
+    const key = g.id + '|w:' + w.id;
+    if (done.has(key)) continue;
+    let data = forGroup(workoutPost(w), g);
+    if (photo) {
+      const path = `groups/${g.id}/${account().id}-w${w.id}.jpg`;
+      const up = await db.storage.from('carver-photos').upload(path, photo, { upsert: true, contentType: 'image/jpeg' });
+      if (!up.error) data = { ...data, photo: path };
+    }
+    rows.push({ key, row: { group_id: g.id, user_id: account().id, kind: 'workout', ref: 'w:' + w.id, data } });
+  }
+  if (!rows.length) return 0;
+  const { error } = await db.from('carver_events').upsert(rows.map((r) => r.row), { onConflict: 'group_id,user_id,ref', ignoreDuplicates: true });
+  if (error) throw error;
+  rows.forEach((r) => done.add(r.key));
+  cache('carver.posted', [...done].slice(-400));
+  return rows.length;
+}
+
+/** How the post will look, for the after-workout page. */
+export function workoutPreview(w, photoUrl = null) {
+  let data = workoutPost(w);
+  if (data.wt === false) data = { ...data, kg: null, ex: data.ex.map(({ kg, r, ...x }) => x) };
+  const e = { id: 'preview', who: state.profile.name?.trim() || 'You', user_id: account()?.id || '', me: true, created_at: new Date().toISOString(), data: { ...data, photoUrl } };
+  return workoutCard(e, { time: 'clock', actions: null });
 }
 
 /** Post one workout to a group you pick (even if that group doesn't get workouts automatically). */
@@ -308,7 +355,11 @@ export async function unpublish(ref) {
   for (const k of [...done]) if (k.endsWith('|' + ref)) done.delete(k);
   cache('carver.posted', [...done]);
   if (!account()) return;
-  try { const db = await client(); await db.from('carver_events').delete().eq('user_id', account().id).eq('ref', ref); } catch { /* offline */ }
+  try {
+    const db = await client();
+    if (ref.startsWith('w:')) await db.storage.from('carver-photos').remove(myGroups().map((g) => `groups/${g.id}/${account().id}-w${ref.slice(2)}.jpg`)).catch(() => {});
+    await db.from('carver_events').delete().eq('user_id', account().id).eq('ref', ref);
+  } catch { /* offline */ }
 }
 
 // ---------- Showing posts ----------
@@ -559,10 +610,11 @@ function workoutCard(e, { time, actions }) {
     h('div.wc-title', d.name || 'Workout'),
     d.note ? h('div.wc-note', d.note) : null,
     stats.length ? h('div.wc-stats', stats.map(([k, v]) => h('div', h('span', k), h('b', v)))) : null,
+    d.photo ? groupPhoto(d.photo) : d.photoUrl ? h('img.feed-photo', { src: d.photoUrl, alt: 'Workout photo' }) : null,
     statue(d.mus),
     tags.length ? h('div.wc-tags', tags.map((t) => h('span', t))) : null,
     exs.length ? list : null,
-    postActions(e, actions.redraw, actions.remove, actions.noReply ? false : actions.reply));
+    actions ? postActions(e, actions.redraw, actions.remove, actions.noReply ? false : actions.reply) : null);
 }
 
 /** "Heading to the gym": tell this group when you're going. */
@@ -654,7 +706,8 @@ export async function sharePhoto(photo) {
 async function deletePost(e) {
   if (!(await confirmBox('Remove this post?', 'It disappears for everyone in the group.', { ok: 'Remove', danger: true }))) return false;
   const db = await client();
-  if (e.kind === 'photo' && e.data?.path) await db.storage.from('carver-photos').remove([e.data.path]).catch(() => {});
+  const pic = e.kind === 'photo' ? e.data?.path : e.data?.photo;
+  if (pic) await db.storage.from('carver-photos').remove([pic]).catch(() => {});
   const { error } = await db.from('carver_events').delete().eq('id', e.id);
   if (error) { toast('Couldn’t remove it'); return false; }
   return true;

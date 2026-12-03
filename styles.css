@@ -2845,3 +2845,20 @@ body { letter-spacing: 0; }
 .wc-exn .wc-prtag { font-size: 10px; font-weight: 800; color: var(--on-gold); background: var(--gold); border-radius: 5px; padding: 1px 5px; }
 .wc-top { font-size: 14px; font-weight: 700; white-space: nowrap; }
 .wc-more { font-size: 13px; font-weight: 700; color: var(--gold); padding: 4px 0 2px; }
+
+/* After a workout: your post as it will look, and what to change */
+.sum-post { text-align: left; }
+.sum-post .summary-title { text-align: center; margin: 6px 0 12px; }
+.sum-preview { margin: 0 0 14px; }
+.sum-edit { display: grid; gap: 8px; margin-bottom: 14px; }
+.sum-edit .section-label { margin: 0; }
+.sum-note { resize: none; min-height: 56px; font: inherit; }
+.sum-label { font-size: 13px; color: var(--muted); font-weight: 600; margin-top: 4px; }
+.sum-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.sum-chip { display: inline-flex; align-items: center; gap: 4px; padding: 7px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; background: var(--surface-2); color: var(--muted); }
+.sum-chip.on { background: var(--gold-bg-2); color: var(--gold-hi); }
+:root[data-theme="light"] .sum-chip.on { color: var(--gold-lo); }
+.sum-photo { margin-top: 4px; }
+.sum-actions { display: grid; gap: 4px; margin-bottom: 12px; }
+.sum-private { justify-self: center; padding: 10px; color: var(--muted); font-weight: 600; }
+.wo-card .feed-photo { margin-top: 10px; }
