@@ -472,6 +472,13 @@ export function showSummary(w, prs, changes = []) {
   let groups = null, photo = null, photoUrl = null;
   const preview = h('div.card.post-card.sum-preview');
   const chips = h('div.sum-chips');
+  const poses = h('div.sum-poses');
+  const drawPoses = () => {
+    if (!groups) return;
+    const now = cur().post?.pose || 'stance';
+    fill(poses, groups.POSES.map(([k, label]) => h('button.sum-pose' + (k === now ? '.on' : ''), { 'aria-pressed': String(k === now), 'aria-label': label,
+      onclick: () => { setPost({ pose: k === 'stance' ? null : k }); drawPoses(); } }, groups.poseThumb(k), h('span', label))));
+  };
   const photoBox = h('div.sum-photo');
   const actions = h('div.sum-actions');
   const drawPreview = () => { if (groups) fill(preview, groups.workoutPreview(cur(), photoUrl)); };
@@ -532,6 +539,8 @@ export function showSummary(w, prs, changes = []) {
     h('div.sum-edit',
       h('div.section-label', 'Your post'),
       title, note,
+      h('div.sum-label', 'Pose'),
+      poses,
       h('div.sum-label', 'Show on the post'),
       chips,
       photoBox),
@@ -550,7 +559,7 @@ export function showSummary(w, prs, changes = []) {
     w.planId ? null : h('button.btn.dark.wide.summary-plan', { onclick: () => { s.close(); saveAsPlan(w); } }, 'Save as a plan to repeat it'),
   ), { full: true, onClose: () => { if (cur().post?.draft) { commit((st) => { const x = st.workouts.find((y) => y.id === id); if (x) x.post = { ...x.post, draft: null }; }); groups?.publish(); } } });
   drawChips(); drawPhoto(); drawActions();
-  import('./groups.js').then((m) => { groups = m; drawPreview(); drawActions(); drawChips(); }).catch(() => {});
+  import('./groups.js').then((m) => { groups = m; drawPreview(); drawActions(); drawChips(); drawPoses(); }).catch(() => {});
 }
 
 // ---------- Quick check: tick off each exercise, no weights or reps to fill in ----------

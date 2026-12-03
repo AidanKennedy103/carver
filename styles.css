@@ -2901,3 +2901,10 @@ body { letter-spacing: 0; }
 .pf-btn.on svg { fill: currentColor; }
 .pf-btn.right { margin-left: auto; color: var(--muted); font-size: 13px; }
 .feed-list .post-foot, .cm-post .post-foot { margin-left: 0; margin-right: 0; padding: 0; }
+
+/* Picking the statue's pose on the after-workout page */
+.sum-poses { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 2px 16px 4px; scrollbar-width: none; }
+.sum-poses::-webkit-scrollbar { display: none; }
+.sum-pose { flex: none; display: grid; justify-items: center; gap: 4px; width: 84px; padding: 8px 4px 6px; border-radius: 14px; background: var(--surface-2); font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.sum-pose img { height: 64px; width: auto; max-width: 100%; display: block; }
+.sum-pose.on { box-shadow: inset 0 0 0 2px var(--gold); color: var(--text); }

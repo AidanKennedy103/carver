@@ -289,6 +289,7 @@ function workoutPost(w) {
   const p = w.post || {}, hide = new Set(p.hide || []);
   if (p.title) out.name = p.title;
   if (p.note) out.note = p.note;
+  if (p.pose && p.pose !== 'stance' && POSES.some(([k]) => k === p.pose)) out.pose = p.pose;
   if (hide.has('mins')) delete out.mins;
   if (hide.has('kg')) out.kg = null;
   if (hide.has('sets')) delete out.sets;
@@ -615,11 +616,19 @@ export function eventRow(e, { showGroup = false, time = 'ago', actions = null } 
 }
 
 /** The marble statue with the muscles a workout hit lit up in gold (1 = a little, 3 = a lot). */
-export function statue(mus = {}) {
+/** The statue's poses: [key, name, width of the picture at 747 tall]. Stance is the original, the rest live in img/statue/<key>/. */
+export const POSES = [['stance', 'Stance', 978], ['biceps', 'Double biceps', 901], ['side', 'Side', 721], ['lats', 'Abs & lats', 844], ['relaxed', 'Relaxed', 816], ['most', 'Most muscular', 862]];
+const poseDir = (pose) => (pose && pose !== 'stance' && POSES.some(([k]) => k === pose) ? `img/statue/${pose}/` : 'img/statue/');
+/** The statue as a small picture, for picking a pose. */
+export const poseThumb = (pose) => h('img', { src: poseDir(pose) + 'base.png', alt: '', draggable: 'false' });
+
+export function statue(mus = {}, pose = 'stance') {
   const hit = Object.entries(mus).filter(([k, lv]) => STATUE_NAME[k] && lv > 0).sort((a, b) => a[1] - b[1]);
-  return h('div.statue', { role: 'img', 'aria-label': hit.length ? `Muscles worked: ${hit.map(([k]) => STATUE_NAME[k]).reverse().join(', ')}` : 'Muscle map' },
-    h('img', { src: 'img/statue/base.png', alt: '', draggable: 'false' }),
-    hit.map(([k, lv], i) => h('i.st-m.lv' + lv, { style: { WebkitMaskImage: `url(img/statue/${k}.png)`, maskImage: `url(img/statue/${k}.png)`, animationDelay: `${150 + i * 110}ms` } })));
+  const dir = poseDir(pose), w = (POSES.find(([k]) => dir === poseDir(k)) || POSES[0])[2];
+  // every pose is the same height, so a narrower pose is just narrower
+  return h('div.statue', { role: 'img', style: { aspectRatio: `${w} / 747`, maxWidth: `${Math.round(270 * w / 978)}px` }, 'aria-label': hit.length ? `Muscles worked: ${hit.map(([k]) => STATUE_NAME[k]).reverse().join(', ')}` : 'Muscle map' },
+    h('img', { src: dir + 'base.png', alt: '', draggable: 'false' }),
+    hit.map(([k, lv], i) => h('i.st-m.lv' + lv, { style: { WebkitMaskImage: `url(${dir}${k}.png)`, maskImage: `url(${dir}${k}.png)`, animationDelay: `${150 + i * 110}ms` } })));
 }
 
 /** A PR on a bell curve of lifters the same sex and age: everyone it beats is shaded gold. */
@@ -669,7 +678,7 @@ function workoutCard(e, { time, actions }) {
     d.note ? h('div.wc-note', d.note) : null,
     stats.length ? h('div.wc-stats', stats.map(([k, v]) => h('div', h('span', k), h('b', v)))) : null,
     d.photo ? groupPhoto(d.photo) : d.photoUrl ? h('img.feed-photo', { src: d.photoUrl, alt: 'Workout photo' }) : null,
-    statue(d.mus),
+    statue(d.mus, d.pose),
     tags.length ? h('div.wc-tags', tags.map((t) => h('span', t))) : null,
     d.rank ? rankCard(d.rank) : null,
     exs.length ? list : null,
