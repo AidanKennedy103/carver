@@ -1,5 +1,5 @@
 // Copy or move logged food: a whole meal, or the foods you tick, to any meal
-// on the same day, today or tomorrow.
+// on yesterday, today, tomorrow or any day you pick.
 
 import { h, fill, sheet, toast, fmtDate } from './ui.js';
 import { commit, ymd, addDays, logFood } from './store.js';
@@ -13,7 +13,7 @@ const dayName = (k) => (k === ymd() ? 'Today' : k === addDays(ymd(), 1) ? 'Tomor
 /** The copy/move sheet. `list` is the entries to offer (all ticked to start), all from day `from`. */
 export function copySheet(list, from, { title } = {}) {
   const fromMeal = list[0]?.meal;
-  const days = [...new Set([from, ymd(), addDays(ymd(), 1)])];
+  const days = [addDays(ymd(), -1), ymd(), addDays(ymd(), 1)];   // the usual ones; any other day from the date button
   let day = from < ymd() ? ymd() : from;
   let meal = day === from && list.every((e) => e.meal === fromMeal) ? null : fromMeal;   // same day: pick a different meal
   const picked = new Set(list.map((e) => e.id));
@@ -29,7 +29,11 @@ export function copySheet(list, from, { title } = {}) {
         'aria-pressed': String(picked.has(e.id)),
       }, h('span.copy-box', picked.has(e.id) ? '✓' : ''), h('span.copy-name', e.name), h('span.food-kcal', r0(e.n.kcal))))) : null,
       h('label.form-label', 'Day'),
-      h('div.segment', days.map((k) => h('button' + (day === k ? '.on' : ''), { onclick: () => { day = k; draw(); } }, dayName(k)))),
+      h('div.segment.copy-days',
+        days.map((k) => h('button' + (day === k ? '.on' : ''), { onclick: () => { day = k; draw(); } }, dayName(k))),
+        // Any other day: the phone's own date picker, under a button that shows the day you picked
+        h('label.copy-other' + (days.includes(day) ? '' : '.on'), days.includes(day) ? 'Other…' : fmtDate(new Date(day + 'T12:00:00').getTime(), { month: 'short', day: 'numeric' }),
+          h('input', { type: 'date', value: day, 'aria-label': 'Pick another day', onchange: (e) => { if (e.target.value) { day = e.target.value; draw(); } } }))),
       h('label.form-label', 'Meal'),
       h('div.segment', MEALS.map((m) => h('button' + (meal === m.id ? '.on' : ''), { onclick: () => { meal = m.id; draw(); } }, m.name))),
       h('div.copy-btns',
