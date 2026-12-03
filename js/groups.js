@@ -635,7 +635,7 @@ let gtab = 'feed';   // inside a group: feed, week, challenges or members
 export function groupsScreen({ tab = false, sections = null, only = null } = {}) {
   const el = h('div.page');
   const body = h('div.scroll-body');
-  let feed = cachedFeed(), loading = true;
+  let feed = cachedFeed(), loading = true, latestAll = false;
   if (only) selected = only;
 
   async function refresh() {
@@ -675,7 +675,9 @@ export function groupsScreen({ tab = false, sections = null, only = null } = {})
           latest ? h('div.group-card-last', h('b', latest.me ? 'You' : latest.who), ' ', describe(latest).text, h('span.muted', ` · ${ago(latest.created_at)}`)) : null);
       }),
       h('div.section-head', h('h2.section-title', 'Latest')),
-      feed.length ? h('section.card.list-card.feed-list', tidyFeed(feed).slice(0, 6).map((e) => eventRow(e, { showGroup: true, actions: { redraw: draw } }))) : h('div.feed-empty.card', loading ? 'Loading…' : 'Nothing yet.'),
+      // The 3 newest across your groups; See more shows the rest
+      feed.length ? h('section.card.list-card.feed-list', tidyFeed(feed).slice(0, latestAll ? 30 : 3).map((e) => eventRow(e, { showGroup: true, actions: { redraw: draw } }))) : h('div.feed-empty.card', loading ? 'Loading…' : 'Nothing yet.'),
+      !latestAll && tidyFeed(feed).length > 3 ? h('button.btn.dark.wide.latest-more', { onclick: () => { latestAll = true; draw(); } }, 'See more') : null,
       h('div.btn-pair.groups-more', h('button.btn.dark', { onclick: () => createGroup().then((x) => x && refresh()) }, 'Make a group'), h('button.btn.dark', { onclick: () => joinGroup().then((x) => x && refresh()) }, 'Join with code')),
     ];
   }

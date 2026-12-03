@@ -2798,3 +2798,5 @@ body { letter-spacing: 0; }
 .chat-react { display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 999px; background: var(--surface-3, var(--surface-2)); border: 1.5px solid var(--bg); font-size: 12px; line-height: 1.3; }
 .chat-react b { font-size: 11px; color: var(--text-2); }
 .chat-react.on { background: rgba(227, 176, 75, .22); }
+
+.latest-more { margin-top: 10px; }
