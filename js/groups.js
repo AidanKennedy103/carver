@@ -875,8 +875,33 @@ export function groupsScreen({ tab = false, sections = null, only = null } = {})
   let stick = true, timer = 0, chatShown = false;   // only a chat jumps to its newest message; the group list and other pages open at the top
   const toBottom = () => { if (!chatShown) return; body.scrollTop = body.scrollHeight; setTimeout(() => { if (stick && chatShown) body.scrollTop = body.scrollHeight; }, 300); };   // again once photos have sized
   body.addEventListener('scroll', () => { if (chatShown) stick = body.scrollHeight - body.scrollTop - body.clientHeight < 80; }, { passive: true });
+  // Every 8 s it only asks for messages newer than the newest one on screen (usually none, so almost nothing is downloaded).
+  // Once a minute it reloads the recent posts in full, to pick up reactions, deleted messages and new members' names.
+  let lastFull = 0;
   async function poll() {
     if (!selected || !account() || gtab !== 'feed' || Date.now() - reactSaving < 4000) return;
+    const gid = selected;
+    const known = feed.filter((e) => e.group_id === gid && !String(e.id).startsWith('tmp'));
+    const newest = known.reduce((a, e) => (e.created_at > a ? e.created_at : a), '');
+    if (newest && Date.now() - lastFull < 60000) {
+      try {
+        const db = await client();
+        const { data, error } = await db.from('carver_events').select('id, group_id, user_id, kind, data, created_at')
+          .eq('group_id', gid).gt('created_at', newest).order('created_at', { ascending: false }).limit(50);
+        if (error || !data?.length || selected !== gid) return;
+        const names = new Map(groupMembers(gid).map((m) => [m.user_id, m.name]));
+        const have = new Set(feed.map((e) => e.id));
+        const add = data.filter((e) => !have.has(e.id)).map((e) => ({ ...e, who: names.get(e.user_id) || 'Someone', me: e.user_id === account().id, reacts: [], comments: [] }));
+        if (!add.length) return;
+        if (add.some((e) => !names.has(e.user_id))) lastFull = 0;   // someone new: get their name on the next check
+        const sent = new Set(add.filter((e) => e.me).map((e) => e.data?.text));   // your own messages replace their "sending" copies
+        const near = body.scrollHeight - body.scrollTop - body.clientHeight < 120;
+        feed = [...add, ...feed.filter((e) => !(String(e.id).startsWith('tmp') && e.group_id === gid && sent.has(e.data?.text)))];
+        stick = near; draw();
+      } catch { /* offline: try again next time */ }
+      return;
+    }
+    lastFull = Date.now();
     try {
       const fresh = await loadFeed([selected]);
       if (Date.now() - reactSaving < 4000) return;   // you reacted while this was loading: keep what's on screen
@@ -941,7 +966,7 @@ export function groupsScreen({ tab = false, sections = null, only = null } = {})
   el.append(body);
   return {
     el, refresh: draw,
-    onShow() { if (chatShown) { stick = true; requestAnimationFrame(toBottom); } clearInterval(timer); timer = setInterval(() => { if (document.visibilityState === 'visible') poll(); }, 8000); },
+    onShow() { if (chatShown) { stick = true; requestAnimationFrame(toBottom); } lastFull = 0; clearInterval(timer); timer = setInterval(() => { if (document.visibilityState === 'visible') poll(); }, 8000); },
     onHide() { clearInterval(timer); },
   };
 }
