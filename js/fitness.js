@@ -172,7 +172,7 @@ export function activitySheet(existing = null) {
     existing ? h('button.btn.dark.wide.red-text', {
       onclick: async () => {
         if (!(await confirmBox('Delete this activity?', null, { ok: 'Delete', danger: true }))) return;
-        commit((st) => { st.activities = st.activities.filter((x) => x.id !== a.id); });
+        commit((st) => { st.activities = st.activities.filter((x) => x.id !== a.id); }); import('./groups.js').then((m) => m.unpublish('a:' + a.id)).catch(() => {});   // its group post goes too
         s.close();
       },
     }, 'Delete') : null,

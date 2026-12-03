@@ -338,7 +338,7 @@ export function workoutDetail(w) {
             toast(on ? `No longer counts as ${t.name}` : `Counts as a workout and as ${t.name}`);
           } }))),
           { label: 'Delete workout', danger: true, onClick: async () => {
-            if (await confirmBox('Delete this workout?', 'This cannot be undone.', { ok: 'Delete', danger: true })) { commit((s) => { s.workouts = s.workouts.filter((x) => x.id !== w.id); }); pop(); }
+            if (await confirmBox('Delete this workout?', 'This cannot be undone.', { ok: 'Delete', danger: true })) { commit((s) => { s.workouts = s.workouts.filter((x) => x.id !== w.id); }); import('./groups.js').then((m) => m.unpublish('w:' + w.id)).catch(() => {}); pop(); }
           } },
         ]),
       }, icon('more'))],
