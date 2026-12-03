@@ -20,6 +20,7 @@ export const SHARES = [
   { k: 'gym', label: 'At the gym', sub: 'When you start a workout' },
   { k: 'workouts', label: 'Finished workouts', sub: 'Name, time and sets' },
   { k: 'prs', label: 'Personal records', sub: 'Shown with the workout' },
+  { k: 'numbers', label: 'Show my numbers', sub: 'Weights on your PRs and total volume. Off: just “Bench press PR”', def: false },
   { k: 'cardio', label: 'Runs, rides and other cardio', sub: 'From the Fitness tab' },
   { k: 'protein', label: 'Hitting your protein goal' },
   { k: 'kcal', label: 'Hitting your calorie goal' },
@@ -173,14 +174,7 @@ function happenings() {
   for (const w of state.workouts) {
     if ((w.end || w.start) < now - RECENT) break;   // newest first
     if (w.imported) continue;                         // history brought in from another app isn't news
-    const st = workoutStats(w);
-    out.push({
-      kind: 'workout', ref: 'w:' + w.id, share: 'workouts',
-      data: {
-        name: w.name || 'Workout', mins: Math.round(st.duration / 6e4), sets: st.sets, kg: Math.round(st.volume),
-        prs: (w.prList || []).slice(0, 5).map((p) => ({ ex: exercise(p.exId).name, kind: p.kind, kg: p.kg, reps: p.reps })),
-      },
-    });
+    out.push({ kind: 'workout', ref: 'w:' + w.id, share: 'workouts', data: workoutPost(w) });
   }
   for (const a of state.activities || []) {
     if (a.start < now - RECENT) break;
@@ -217,7 +211,7 @@ export async function publish() {
         if (gr.shares[item.share] === false) continue;
         const key = gr.id + '|' + item.ref;
         if (done.has(key)) continue;
-        const data = item.kind === 'workout' && gr.shares.prs === false ? { ...item.data, prs: [] } : item.data;
+        const data = item.kind === 'workout' ? forGroup(item.data, gr) : item.data;
         rows.push({ key, row: { group_id: gr.id, user_id: account().id, kind: item.kind, ref: item.ref, data } });
       }
     }
@@ -233,8 +227,16 @@ export async function publish() {
 /** What a finished workout looks like as a group post. */
 function workoutPost(w) {
   const st = workoutStats(w);
-  return { name: w.name || 'Workout', mins: Math.round(st.duration / 6e4), sets: st.sets, kg: Math.round(st.volume),
+  const exs = [...new Set((w.exercises || []).filter((e) => (e.sets || []).some((s) => s.done)).map((e) => exercise(e.exId).name))];
+  return { name: w.name || 'Workout', mins: Math.round(st.duration / 6e4), sets: st.sets, kg: Math.round(st.volume), exs: exs.slice(0, 12),
     prs: (w.prList || []).slice(0, 5).map((p) => ({ ex: exercise(p.exId).name, kind: p.kind, kg: p.kg, reps: p.reps })) };
+}
+
+/** A workout as one group sees it: no PRs if you don't share them, no weights unless you show your numbers. */
+function forGroup(data, gr) {
+  let d = gr.shares?.prs === false ? { ...data, prs: [] } : data;
+  if (gr.shares?.numbers !== true) d = { ...d, kg: null, prs: (d.prs || []).map((p) => ({ ex: p.ex, kind: p.kind })) };
+  return d;
 }
 
 /** Post one workout to a group you pick (even if that group doesn't get workouts automatically). */
@@ -245,7 +247,7 @@ export async function postWorkout(w, only = null) {
   const send = async (list) => {
     try {
       const db = await client();
-      const rows = list.map((g) => ({ group_id: g.id, user_id: account().id, kind: 'workout', ref: 'w:' + w.id, data: workoutPost(w) }));
+      const rows = list.map((g) => ({ group_id: g.id, user_id: account().id, kind: 'workout', ref: 'w:' + w.id, data: forGroup(workoutPost(w), g) }));
       const { error } = await db.from('carver_events').upsert(rows, { onConflict: 'group_id,user_id,ref', ignoreDuplicates: true });
       if (error) throw error;
       toast(list.length === 1 ? `Posted to ${list[0].name}` : `Posted to ${list.length} groups`);
@@ -310,7 +312,8 @@ function describe(e) {
     case 'note': return { ico: 'chat', text: 'posted', quote: d.text };
     case 'workout': return {
       ico: 'dumbbell', text: `finished ${d.name}`,
-      sub: [d.mins ? fmtDurationWords(d.mins * 6e4) : '', d.sets ? `${d.sets} sets` : '', d.kg ? `${fmtNum(+toDisplay(d.kg))} ${unit()}` : ''].filter(Boolean).join(' · '),
+      tiles: [d.mins ? ['Time', fmtDurationWords(d.mins * 6e4)] : null, d.sets ? ['Sets', String(d.sets)] : null, d.kg ? ['Volume', `${fmtNum(+toDisplay(d.kg))} ${unit()}`] : null].filter(Boolean),
+      exs: d.exs || [],
       prs: (d.prs || []).map((p) => ({ ex: p.ex, what: `${p.kind}${p.kg != null ? ` · ${toDisplay(p.kg)} ${unit()}` : p.reps ? ` · ${p.reps} reps` : ''}` })),
     };
     case 'cardio': { const t = activityType(d.type); return { ico: t.icon, text: `did a ${t.name.toLowerCase()}`, sub: [d.m ? dist(d.m) : '', d.mins ? fmtDurationWords(d.mins * 6e4) : '', d.kcal ? `${fmtNum(d.kcal)} kcal` : ''].filter(Boolean).join(' · ') }; }
@@ -467,6 +470,8 @@ export function eventRow(e, { showGroup = false, time = 'ago', actions = null } 
         ? h('div.feed-line', h('b', e.me ? 'Your' : `${e.who}’s`), ' week')
         : h('div.feed-line', h('b', e.me ? 'You' : e.who), ' ', x.text),
       x.sub || grp ? h('div.feed-sub', [x.sub, grp].filter(Boolean).join(' · ')) : null,
+      x.tiles?.length ? h('div.wk-tiles', x.tiles.map(([k, v]) => h('div.wk-tile', h('b', v), h('span', k)))) : null,
+      x.exs?.length ? h('div.wk-exs', x.exs.length > 4 ? `${x.exs.slice(0, 4).join(' · ')} · +${x.exs.length - 4} more` : x.exs.join(' · ')) : null,
       (x.extra || []).map((t) => h('div.feed-pr', t)),
       x.prs?.length ? h('div.pr-burst',
         h('span.pr-ribbon', icon('trophy', 12), x.prs.length > 1 ? `${x.prs.length} new PRs` : 'New PR'),
@@ -983,7 +988,7 @@ function sharesSheet(g, after) {
     h('p.fine', `What ${g.name} sees. Turning one off doesn’t remove past posts.`),
     h('div.group', SHARES.map((x) => h('label.goal-row.share-row',
       h('span', x.label, x.sub ? h('span.share-sub', x.sub) : null),
-      h('input.toggle', { type: 'checkbox', checked: shares[x.k] !== false, onchange: (e) => { shares[x.k] = e.target.checked; } })))),
+      h('input.toggle', { type: 'checkbox', checked: x.def === false ? shares[x.k] === true : shares[x.k] !== false, onchange: (e) => { shares[x.k] = e.target.checked; } })))),
     h('label.form-label', 'Your name in this group'),
     h('div.group', h('label.goal-row', h('span', 'Name'), h('span.goal-field', nameIn))),
   ));

@@ -2751,3 +2751,10 @@ body { letter-spacing: 0; }
 .ph-row-t { flex: 1; font-size: 15px; font-weight: 600; }
 .ph-row-s { font-size: 13px; color: var(--muted); white-space: nowrap; }
 .ph-row-go { color: var(--faint); font-size: 20px; line-height: 1; }
+
+/* Workout posts: time / sets / volume tiles, then what they trained */
+.wk-tiles { display: flex; gap: 6px; margin-top: 8px; }
+.wk-tile { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 7px 10px; border-radius: 10px; background: var(--surface-2); }
+.wk-tile b { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wk-tile span { font-size: 11px; color: var(--muted); }
+.wk-exs { margin-top: 8px; font-size: 13px; color: var(--text-2); line-height: 1.35; }
