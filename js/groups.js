@@ -454,9 +454,11 @@ export const avatar = (name, id, badge) => h('span.av', { style: { background: a
  * per day for daily goals (done, or missed), and "at the gym" disappears once
  * that workout is posted.
  */
+const GOAL_POSTS = new Set(['habit', 'missed', 'protein', 'kcal']);   // daily goal updates: hidden from the feed for now (too busy)
 export function tidyFeed(feed) {
   const out = [], merged = new Map();
   for (const e of [...feed].sort((a, b) => (a.created_at < b.created_at ? 1 : -1))) {   // newest first
+    if (GOAL_POSTS.has(e.kind)) continue;
     if (e.kind === 'started' && (Date.now() - Date.parse(e.created_at) > 4 * 36e5 || feed.some((x) => x.kind === 'workout' && x.user_id === e.user_id && x.group_id === e.group_id && x.created_at > e.created_at))) continue;
     if (e.kind === 'habit' || e.kind === 'missed') {
       const key = [e.group_id, e.user_id, e.kind, e.data?.day].join('|');
