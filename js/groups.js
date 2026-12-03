@@ -15,6 +15,7 @@ import { activityType } from './fitness.js';
 import { habits, isDone } from './habits.js';
 import { pushRow, pushNudge } from './push.js';
 import { goalsButton } from './goals.js';
+import { tally } from './volume.js';
 
 export const SHARES = [
   { k: 'gym', label: 'At the gym', sub: 'When you start a workout' },
@@ -224,18 +225,39 @@ export async function publish() {
   } catch { /* offline: next sync tries again */ } finally { posting = false; }
 }
 
+// Which statue muscle (img/statue/<name>.png) each muscle group lights up
+const STATUE = { Chest: 'chest', Back: 'back', Shoulders: 'shoulders', Biceps: 'biceps', Triceps: 'triceps', Forearms: 'forearms', Quads: 'quads', Hamstrings: 'hamstrings',
+  Glutes: 'glutes', Calves: 'calves', Core: 'core', Traps: 'traps', 'Lower back': 'lowerback', Obliques: 'obliques', Adductors: 'quads', Abductors: 'glutes' };
+const STATUE_NAME = { chest: 'Chest', back: 'Back', shoulders: 'Shoulders', biceps: 'Biceps', triceps: 'Triceps', forearms: 'Forearms', quads: 'Quads', hamstrings: 'Hamstrings',
+  glutes: 'Glutes', calves: 'Calves', core: 'Abs', traps: 'Traps', lowerback: 'Lower back', obliques: 'Obliques' };
+const workSetsOf = (e) => (e.sets || []).filter((s) => s.done && s.type !== 'w');
+
 /** What a finished workout looks like as a group post. */
 function workoutPost(w) {
   const st = workoutStats(w);
   const exs = [...new Set((w.exercises || []).filter((e) => (e.sets || []).some((s) => s.done)).map((e) => exercise(e.exId).name))];
-  return { name: w.name || 'Workout', mins: Math.round(st.duration / 6e4), sets: st.sets, kg: Math.round(st.volume), exs: exs.slice(0, 12),
+  // How hard each muscle was worked (1–3), from sets per muscle: helping muscles count half
+  const mus = {};
+  for (const [m, v] of Object.entries(tally((w.exercises || []).map((e) => ({ exId: e.exId, sets: workSetsOf(e).length }))))) {
+    const k = STATUE[m];
+    if (k && v.total > 0) mus[k] = Math.max(mus[k] || 0, v.total >= 6 ? 3 : v.total >= 3 ? 2 : 1);
+  }
+  // Each exercise with its heaviest set (most reps breaks a tie)
+  const ex = (w.exercises || []).map((e) => {
+    const s = workSetsOf(e);
+    if (!s.length) return null;
+    const top = s.reduce((b, x) => ((x.weight || 0) > (b.weight || 0) || ((x.weight || 0) === (b.weight || 0) && (x.reps || 0) > (b.reps || 0)) ? x : b));
+    const info = exercise(e.exId);
+    return { n: info.name, s: s.length, kg: top.weight || null, r: top.reps || null, m: STATUE[info.muscle] || null, pr: (w.prList || []).some((p) => p.exId === e.exId) || undefined };
+  }).filter(Boolean).slice(0, 12);
+  return { name: w.name || 'Workout', mins: Math.round(st.duration / 6e4), sets: st.sets, kg: Math.round(st.volume), exs: exs.slice(0, 12), mus, ex,
     prs: (w.prList || []).slice(0, 5).map((p) => ({ ex: exercise(p.exId).name, kind: p.kind, kg: p.kg, reps: p.reps })) };
 }
 
 /** A workout as one group sees it: no PRs if you don't share them, no weights unless you show your numbers. */
 function forGroup(data, gr) {
   let d = gr.shares?.prs === false ? { ...data, prs: [] } : data;
-  if (gr.shares?.numbers !== true) d = { ...d, kg: null, prs: (d.prs || []).map((p) => ({ ex: p.ex, kind: p.kind })) };
+  if (gr.shares?.numbers !== true) d = { ...d, kg: null, prs: (d.prs || []).map((p) => ({ ex: p.ex, kind: p.kind })), ex: d.ex?.map(({ kg, r, ...rest }) => rest) };
   return d;
 }
 
@@ -469,6 +491,7 @@ function postActions(e, redraw, onRemove, onReply = null) {
 }
 
 export function eventRow(e, { showGroup = false, time = 'ago', actions = null } = {}) {
+  if (actions && e.kind === 'workout' && e.data?.mus) return workoutCard(e, { time, actions });
   const x = describe(e);
   const grp = showGroup ? myGroups().find((g) => g.id === e.group_id)?.name : null;
   const recent = actions && CAN_REACT.has(e.kind) ? (e.comments || []).slice(-2) : [];
@@ -498,6 +521,48 @@ export function eventRow(e, { showGroup = false, time = 'ago', actions = null } 
         recent.map((c) => commentBubble(c)),
         h('button.cm-write', { onclick: () => commentsSheet(e, actions.redraw) }, avatar(state.profile.name || 'You', account()?.id), h('span.cm-write-field', 'Write a comment…'))) : null),
     h('span.feed-when', time === 'clock' ? clock(e.created_at) : ago(e.created_at)));
+}
+
+/** The marble statue with the muscles a workout hit lit up in gold (1 = a little, 3 = a lot). */
+export function statue(mus = {}) {
+  const hit = Object.entries(mus).filter(([k, lv]) => STATUE_NAME[k] && lv > 0).sort((a, b) => a[1] - b[1]);
+  return h('div.statue', { role: 'img', 'aria-label': hit.length ? `Muscles worked: ${hit.map(([k]) => STATUE_NAME[k]).reverse().join(', ')}` : 'Muscle map' },
+    h('img', { src: 'img/statue/base.png', alt: '', draggable: 'false' }),
+    hit.map(([k, lv], i) => h('i.st-m.lv' + lv, { style: { WebkitMaskImage: `url(img/statue/${k}.png)`, maskImage: `url(img/statue/${k}.png)`, animationDelay: `${150 + i * 110}ms` } })));
+}
+
+/** A finished workout, Strava style: stats, the statue lit up where it hit, then the exercises. */
+function workoutCard(e, { time, actions }) {
+  const d = e.data || {};
+  const prs = d.prs?.length || 0;
+  const stats = [
+    d.mins ? ['Time', fmtDurationWords(d.mins * 6e4)] : null,
+    d.kg ? ['Volume', `${fmtNum(+toDisplay(d.kg))} ${unit()}`] : null,
+    d.sets ? ['Sets', String(d.sets)] : null,
+    prs ? ['PRs', h('span.wc-pr', icon('trophy', 15), prs)] : null,
+  ].filter(Boolean);
+  const tags = Object.entries(d.mus || {}).filter(([k, lv]) => STATUE_NAME[k] && lv >= 2).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k]) => STATUE_NAME[k]);
+  const exs = d.ex || (d.exs || []).map((n) => ({ n }));
+  let open = false;
+  const list = h('div.wc-exs');
+  const drawList = () => fill(list,
+    (open ? exs : exs.slice(0, 3)).map((x) => h('div.wc-ex',
+      h('i.wc-bar.lv' + (d.mus?.[x.m] || 0)),
+      h('div.wc-exn', h('b', x.n), x.pr ? h('span.wc-prtag', 'PR') : null, x.s ? h('span', `${x.s} set${x.s === 1 ? '' : 's'}`) : null),
+      x.kg ? h('div.wc-top', `${toDisplay(x.kg)} × ${x.r || 1}`) : x.r ? h('div.wc-top', `${x.r} reps`) : null)),
+    exs.length > 3 ? h('button.wc-more', { onclick: (ev) => { ev.stopPropagation(); open = !open; drawList(); } },
+      open ? 'Show less' : `+${exs.length - 3} more exercise${exs.length - 3 === 1 ? '' : 's'}`) : null);
+  drawList();
+  return h('div.wo-card',
+    h('div.wc-head', avatar(e.who, e.user_id),
+      h('div.wc-who', h('b', e.me ? 'You' : e.who), h('span', time === 'clock' ? clock(e.created_at) : ago(e.created_at)))),
+    h('div.wc-title', d.name || 'Workout'),
+    d.note ? h('div.wc-note', d.note) : null,
+    stats.length ? h('div.wc-stats', stats.map(([k, v]) => h('div', h('span', k), h('b', v)))) : null,
+    statue(d.mus),
+    tags.length ? h('div.wc-tags', tags.map((t) => h('span', t))) : null,
+    exs.length ? list : null,
+    postActions(e, actions.redraw, actions.remove, actions.noReply ? false : actions.reply));
 }
 
 /** "Heading to the gym": tell this group when you're going. */

@@ -2811,3 +2811,37 @@ body { letter-spacing: 0; }
 .wkg-tile span { font-size: 10.5px; color: var(--muted); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wkg-tile.hit { background: rgba(227, 176, 75, .14); color: var(--gold); }
 .wkg-tile.hit b { color: var(--gold); }
+
+/* Workout posts, Strava style: the marble statue lit up where the workout hit */
+.statue { position: relative; width: 100%; max-width: 270px; margin: 6px auto 0; aspect-ratio: 978 / 747; }
+.statue img { width: 100%; height: 100%; display: block; -webkit-user-drag: none; }
+.st-m { position: absolute; inset: 0; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; animation: st-in .7s ease-out backwards; }
+.st-m.lv1, .wc-bar.lv1 { background: #e9cb80; }
+.st-m.lv2, .wc-bar.lv2 { background: #e3b04b; }
+.st-m.lv3, .wc-bar.lv3 { background: #d68c1e; }
+@keyframes st-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .st-m { animation: none; } }
+.wo-card { padding: 2px 0 0; }
+.wc-head { display: flex; align-items: center; gap: 10px; }
+.wc-who b { display: block; font-size: 15px; }
+.wc-who span { font-size: 12px; color: var(--muted); }
+.wc-title { font-size: 20px; font-weight: 800; margin-top: 10px; letter-spacing: -.01em; }
+.wc-note { font-size: 14px; color: var(--text-2); margin-top: 2px; }
+.wc-stats { display: flex; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.wc-stats > div > span { display: block; font-size: 11px; color: var(--muted); font-weight: 600; }
+.wc-stats b { font-size: 17px; font-weight: 800; }
+.wc-pr { display: inline-flex; align-items: center; gap: 4px; color: var(--text); }
+.wc-pr svg { color: var(--gold); }
+.wc-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 6px; }
+.wc-tags span { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--gold-bg-2); color: var(--gold-hi); }
+:root[data-theme="light"] .wc-tags span { color: var(--gold-lo); }
+.wc-exs { margin-top: 8px; }
+.wc-ex { display: flex; align-items: center; gap: 10px; padding: 7px 0; }
+.wc-ex + .wc-ex { border-top: .5px solid var(--line); }
+.wc-bar { width: 5px; height: 22px; border-radius: 3px; flex: none; background: var(--surface-3); }
+.wc-exn { flex: 1; min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; }
+.wc-exn b { font-size: 14px; font-weight: 700; }
+.wc-exn span { font-size: 12px; color: var(--muted); }
+.wc-exn .wc-prtag { font-size: 10px; font-weight: 800; color: var(--on-gold); background: var(--gold); border-radius: 5px; padding: 1px 5px; }
+.wc-top { font-size: 14px; font-weight: 700; white-space: nowrap; }
+.wc-more { font-size: 13px; font-weight: 700; color: var(--gold); padding: 4px 0 2px; }
