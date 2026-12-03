@@ -2800,3 +2800,14 @@ body { letter-spacing: 0; }
 .chat-react.on { background: rgba(227, 176, 75, .22); }
 
 .latest-more { margin-top: 10px; }
+
+/* Weekly summary: goal tiles */
+.wk-goals { margin-top: 8px; }
+.wkg-count { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+.wkg-count b { font-size: 24px; font-weight: 800; color: var(--text); margin-right: 2px; }
+.wkg-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.wkg-tile { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 9px 4px 8px; border-radius: 12px; background: var(--surface-2); color: var(--faint); text-align: center; min-width: 0; }
+.wkg-tile b { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.wkg-tile span { font-size: 10.5px; color: var(--muted); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wkg-tile.hit { background: rgba(227, 176, 75, .14); color: var(--gold); }
+.wkg-tile.hit b { color: var(--gold); }

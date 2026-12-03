@@ -330,10 +330,10 @@ function describe(e) {
 /** "Workouts 5/5", "Protein 5/7 days"… for a weekly summary. */
 export function weeklyLines(d) {
   const out = [];
-  if (d.workouts) out.push([null, 'Workouts', `${d.workouts.n}/${d.workouts.goal}`, d.workouts.n >= d.workouts.goal]);
-  if (d.protein) out.push([null, 'Protein goal', `${d.protein.days}/${d.protein.of}`, d.protein.days >= d.protein.of - 1]);
-  if (d.kcal) out.push([null, 'Calorie goal', `${d.kcal.days}/${d.kcal.of}`, d.kcal.days >= d.kcal.of - 1]);
-  for (const x of d.habits || []) out.push([null, x.name, `${x.days}/${x.of}`, x.days >= x.of]);
+  if (d.workouts) out.push(['dumbbell', 'Workouts', `${d.workouts.n}/${d.workouts.goal}`, d.workouts.n >= d.workouts.goal]);
+  if (d.protein) out.push(['plate', 'Protein', `${d.protein.days}/${d.protein.of}`, d.protein.days >= d.protein.of - 1]);
+  if (d.kcal) out.push(['flame', 'Calories', `${d.kcal.days}/${d.kcal.of}`, d.kcal.days >= d.kcal.of - 1]);
+  for (const x of d.habits || []) out.push(['target', x.name, `${x.days}/${x.of}`, x.days >= x.of]);
   return out;
 }
 
@@ -483,7 +483,11 @@ export function eventRow(e, { showGroup = false, time = 'ago', actions = null } 
       x.prs?.length ? h('div.pr-burst',
         h('span.pr-ribbon', icon('trophy', 12), x.prs.length > 1 ? `${x.prs.length} new PRs` : 'New PR'),
         x.prs.map((p) => h('div.pr-line', h('b', p.ex), h('span', p.what)))) : null,
-      x.lines ? h('div.week-lines', x.lines.map(([ico, label, val, good]) => h('div.week-line' + (good ? '.good' : ''), h('span.wl-dot'), h('span.wl-name', label), h('b', val)))) : null,
+      // The week as goal tiles: lit gold for each goal hit, dim for a miss, with "4 of 5 goals" on top
+      x.lines?.length ? h('div.wk-goals',
+        h('div.wkg-count', h('b', x.lines.filter((l) => l[3]).length), ` of ${x.lines.length} goal${x.lines.length === 1 ? '' : 's'}`),
+        h('div.wkg-grid', x.lines.map(([ico, label, val, good]) => h('div.wkg-tile' + (good ? '.hit' : ''), { 'aria-label': `${label} ${val}${good ? ', hit' : ''}` },
+          icon(ico || 'check', 19), h('b', val), h('span', label))))) : null,
       x.quote ? h('div.feed-quote', x.quote) : null,
       x.photo ? groupPhoto(x.photo) : null,
       actions ? postActions(e, actions.redraw, actions.remove, actions.noReply ? false : actions.reply) : null,
