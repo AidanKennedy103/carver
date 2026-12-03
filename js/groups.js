@@ -650,7 +650,11 @@ export function groupsScreen({ tab = false, sections = null, only = null } = {})
     const mon = ymd(weekStart());
     return [
       h('div.section-head', h('h2.section-title', 'Your groups'), h('span.section-count', groups.length)),
-      groups.map((g) => {
+      // The group with the newest post first, like a messages app
+      [...groups].sort((a, b) => {
+        const newest = (id) => feed.reduce((m, e) => (e.group_id === id && e.created_at > m ? e.created_at : m), '');
+        return newest(b.id).localeCompare(newest(a.id));
+      }).map((g) => {
         const posts = tidyFeed(feed.filter((e) => e.group_id === g.id));
         const members = groupMembers(g.id);
         const week = feed.filter((e) => e.group_id === g.id && (e.kind === 'workout' || e.kind === 'cardio') && ymd(Date.parse(e.created_at)) >= mon).length;
