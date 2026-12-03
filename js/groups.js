@@ -773,25 +773,50 @@ export function groupsScreen({ tab = false, sections = null, only = null } = {})
       if (day !== lastDay) { out.push(h('div.chat-day', day)); lastDay = day; }
       if (e.kind === 'note') out.push(chatBubble(e));
       else if (QUIET.has(e.kind)) { const x = describe(e); out.push(h('div.chat-sys', h('b', e.me ? 'You' : e.who), ` ${x.text}${x.sub ? ` · ${x.sub}` : ''}`, h('span', ` · ${clock(e.created_at)}`))); }
-      else out.push(h('section.card.post-card' + (e.data?.prs?.length ? '.pr' : ''), eventRow(e, { time: 'clock', actions: {
+      else out.push(likeOnDoubleTap(h('section.card.post-card' + (e.data?.prs?.length ? '.pr' : ''), eventRow(e, { time: 'clock', actions: {
         redraw: draw, remove: e.me && !e.merged ? () => deletePost(e).then((ok) => ok && refresh()) : null,
         reply: (p) => { replyTo = p; draw(); setTimeout(() => document.querySelector('.chat-in')?.focus(), 50); },
-      } })));
+      } })), e));
     }
     return h('div.chat', out);
   }
   /** A message: yours on the right in gold, others on the left with their face. A reply quotes what it answers. */
   function chatBubble(e) {
     const re = e.data?.re;
+    const me = account()?.id;
     const del = e.me ? () => deletePost(e).then((ok) => ok && refresh()) : null;
-    return h('div.chat-row' + (e.me ? '.mine' : ''),
+    // Reactions sit on the bubble's corner: ❤️ 2. Tap to take yours back
+    const counts = new Map();
+    for (const r of e.reacts || []) { const k = r.k === 'kudos' ? 'clap' : r.k; counts.set(k, { n: (counts.get(k)?.n || 0) + 1, mine: counts.get(k)?.mine || r.u === me }); }
+    const bub = h('button.chat-bub', {},
+      re ? h('div.chat-re', `↪ ${re.who}’s ${re.what}`) : null,
+      h('span', e.data?.text || ''));
+    return h('div.chat-row' + (e.me ? '.mine' : '') + (counts.size ? '.reacted' : ''),
       e.me ? null : avatar(e.who, e.user_id),
       h('div.chat-col',
         e.me ? null : h('div.chat-name', e.who),
-        h('button.chat-bub', { onclick: del ? () => actionSheet('Message', [{ label: 'Delete message', danger: true, onClick: del }]) : null },
-          re ? h('div.chat-re', `↪ ${re.who}’s ${re.what}`) : null,
-          h('span', e.data?.text || '')),
+        likeOnDoubleTap(bub, e, del ? () => actionSheet('Message', [{ label: 'Delete message', danger: true, onClick: del }]) : null),
+        counts.size ? h('div.chat-reacts', [...counts].map(([k, v]) => h('button.chat-react' + (v.mine ? '.on' : ''), { onclick: () => toggleReact(e, k, draw), 'aria-label': `${v.n} ${k}` }, emojiOf(k), v.n > 1 ? h('b', v.n) : null))) : null,
         h('div.chat-time', clock(e.created_at))));
+  }
+  /** Double-tap a message or a post to heart it (again to take it back). A single tap still does its own thing. */
+  function likeOnDoubleTap(el, e, onSingle = null) {
+    let last = 0, single = 0;
+    el.addEventListener('click', (ev) => {
+      if (el !== ev.target && ev.target.closest('button, a, input, textarea')) return;   // the post's own buttons
+      const now = Date.now();
+      clearTimeout(single);
+      if (now - last < 320) {
+        last = 0;
+        el.classList.remove('liked'); void el.offsetWidth; el.classList.add('liked');   // the heart pops
+        const mine = (e.reacts || []).some((r) => r.u === account()?.id && r.k === 'heart');
+        setTimeout(() => toggleReact(e, 'heart', draw), mine ? 0 : 380);
+        return;
+      }
+      last = now;
+      if (onSingle) single = setTimeout(onSingle, 320);
+    });
+    return el;
   }
   /** The message bar: + for everything else, a box, and send. */
   function chatBar(g) {

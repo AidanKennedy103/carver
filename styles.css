@@ -2787,3 +2787,14 @@ body { letter-spacing: 0; }
 .ch-text { display: flex; flex-direction: column; min-width: 0; }
 .ch-text b { font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ch-text span { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Chat: double-tap to heart; reactions on the bubble's corner */
+.chat .post-card, .chat-bub { touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.chat-bub, .chat .post-card { position: relative; }
+.chat-bub.liked::after, .chat .post-card.liked::after { content: '❤️'; position: absolute; left: 50%; top: 50%; font-size: 34px; transform: translate(-50%, -50%) scale(0); animation: heart-pop .7s ease-out forwards; pointer-events: none; }
+@keyframes heart-pop { 30% { transform: translate(-50%, -50%) scale(1.15); opacity: 1; } 70% { transform: translate(-50%, -50%) scale(1); opacity: 1; } 100% { transform: translate(-50%, -60%) scale(1); opacity: 0; } }
+.chat-reacts { display: flex; gap: 4px; margin: -7px 6px 0; position: relative; z-index: 1; }
+.chat-row.mine .chat-reacts { justify-content: flex-end; }
+.chat-react { display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 999px; background: var(--surface-3, var(--surface-2)); border: 1.5px solid var(--bg); font-size: 12px; line-height: 1.3; }
+.chat-react b { font-size: 11px; color: var(--text-2); }
+.chat-react.on { background: rgba(227, 176, 75, .22); }
