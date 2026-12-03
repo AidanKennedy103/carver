@@ -455,7 +455,7 @@ function postActions(e, redraw, onRemove, onReply = null) {
     reactBtn,
     onReply ? h('button.post-act', { onclick: () => onReply(e) }, icon('chat', 15), 'Reply') : null,
     // older comments still open in their own sheet
-    !onReply || c ? h('button.post-act', { onclick: () => commentsSheet(e, redraw) }, icon('chat', 15), c ? `${c}` : 'Comment') : null,
+    onReply !== false && (!onReply || c) ? h('button.post-act', { onclick: () => commentsSheet(e, redraw) }, icon('chat', 15), c ? `${c}` : 'Comment') : null,
     e.me && onRemove ? h('button.post-act.right', { onclick: onRemove }, 'Remove') : null);
 }
 
@@ -479,8 +479,8 @@ export function eventRow(e, { showGroup = false, time = 'ago', actions = null } 
       x.lines ? h('div.week-lines', x.lines.map(([ico, label, val, good]) => h('div.week-line' + (good ? '.good' : ''), h('span.wl-dot'), h('span.wl-name', label), h('b', val)))) : null,
       x.quote ? h('div.feed-quote', x.quote) : null,
       x.photo ? groupPhoto(x.photo) : null,
-      actions ? postActions(e, actions.redraw, actions.remove, actions.reply) : null,
-      actions && !actions.reply && CAN_REACT.has(e.kind) ? h('div.cm-thread',
+      actions ? postActions(e, actions.redraw, actions.remove, actions.noReply ? false : actions.reply) : null,
+      actions && !actions.reply && !actions.noReply && CAN_REACT.has(e.kind) ? h('div.cm-thread',
         e.comments?.length > 2 ? h('button.cm-all', { onclick: () => commentsSheet(e, actions.redraw) }, `View all ${e.comments.length} comments`) : null,
         recent.map((c) => commentBubble(c)),
         h('button.cm-write', { onclick: () => commentsSheet(e, actions.redraw) }, avatar(state.profile.name || 'You', account()?.id), h('span.cm-write-field', 'Write a comment…'))) : null),
@@ -777,7 +777,7 @@ export function groupsScreen({ tab = false, sections = null, only = null } = {})
       else if (QUIET.has(e.kind)) { const x = describe(e); out.push(h('div.chat-sys', h('b', e.me ? 'You' : e.who), ` ${x.text}${x.sub ? ` · ${x.sub}` : ''}`, h('span', ` · ${clock(e.created_at)}`))); }
       else out.push(likeOnDoubleTap(h('section.card.post-card' + (e.data?.prs?.length ? '.pr' : ''), eventRow(e, { time: 'clock', actions: {
         redraw: draw, remove: e.me && !e.merged ? () => deletePost(e).then((ok) => ok && refresh()) : null,
-        reply: (p) => { replyTo = p; draw(); setTimeout(() => document.querySelector('.chat-in')?.focus(), 50); },
+        noReply: true,   // no replies or comments in the chat for now
       } })), e));
     }
     return h('div.chat', out);
