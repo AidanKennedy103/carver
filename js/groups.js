@@ -676,6 +676,7 @@ export function groupsScreen({ tab = false, sections = null, only = null } = {})
   function draw() {
     const groups = myGroups();
     if (!only && account() && groups.length > 1) {
+      chatShown = false;
       fill(body,
         navBar({ title: tab ? 'Social' : 'Groups', back: !tab, backLabel: 'Home', large: true, wip: true, right: [tab ? goalsButton() : null, h('button.icon-btn.gold-text', { onclick: addMenu, 'aria-label': 'Make or join a group' }, icon('plus', 24))] }),
         pushNudge(), listView(groups), h('div.bottom-space'));
@@ -685,6 +686,7 @@ export function groupsScreen({ tab = false, sections = null, only = null } = {})
     const g = groups.find((x) => x.id === selected);
     const raw = feed.filter((e) => e.group_id === selected);
     const members = g ? groupMembers(g.id) : [];
+    chatShown = !!(account() && g && gtab === 'feed');
 
     // Activity, by day
     const days = [];
@@ -710,7 +712,7 @@ export function groupsScreen({ tab = false, sections = null, only = null } = {})
       h('div.bottom-space' + (gtab === 'feed' && g ? '.chat-space' : '')),
     );
     // The space under the chat is exactly what the message bar covers, so nothing hides behind it
-    if (gtab === 'feed' && g && stick) body.scrollTop = body.scrollHeight;   // right away, so nothing reads it as you scrolling up
+    if (chatShown && stick) body.scrollTop = body.scrollHeight;   // right away, so nothing reads it as you scrolling up
     if (gtab === 'feed' && g) requestAnimationFrame(() => {
       const bar = body.querySelector('.chat-bar'), sp = body.querySelector('.chat-space');
       if (bar && sp) sp.style.height = `${Math.max(0, window.innerHeight - bar.getBoundingClientRect().top) + 10}px`;
@@ -847,9 +849,9 @@ export function groupsScreen({ tab = false, sections = null, only = null } = {})
 
   // New messages show up while the chat is open (checked every few seconds)
   // The chat opens at the newest message and stays there as posts load, until you scroll up to read
-  let stick = true, timer = 0;
-  const toBottom = () => { body.scrollTop = body.scrollHeight; setTimeout(() => { if (stick) body.scrollTop = body.scrollHeight; }, 300); };   // again once photos have sized
-  body.addEventListener('scroll', () => { if (gtab === 'feed' && selected) stick = body.scrollHeight - body.scrollTop - body.clientHeight < 80; }, { passive: true });
+  let stick = true, timer = 0, chatShown = false;   // only a chat jumps to its newest message; the group list and other pages open at the top
+  const toBottom = () => { if (!chatShown) return; body.scrollTop = body.scrollHeight; setTimeout(() => { if (stick && chatShown) body.scrollTop = body.scrollHeight; }, 300); };   // again once photos have sized
+  body.addEventListener('scroll', () => { if (chatShown) stick = body.scrollHeight - body.scrollTop - body.clientHeight < 80; }, { passive: true });
   async function poll() {
     if (!selected || !account() || gtab !== 'feed') return;
     try {
@@ -915,7 +917,7 @@ export function groupsScreen({ tab = false, sections = null, only = null } = {})
   el.append(body);
   return {
     el, refresh: draw,
-    onShow() { if (gtab === 'feed') { stick = true; requestAnimationFrame(toBottom); } clearInterval(timer); timer = setInterval(() => { if (document.visibilityState === 'visible') poll(); }, 8000); },
+    onShow() { if (chatShown) { stick = true; requestAnimationFrame(toBottom); } clearInterval(timer); timer = setInterval(() => { if (document.visibilityState === 'visible') poll(); }, 8000); },
     onHide() { clearInterval(timer); },
   };
 }
