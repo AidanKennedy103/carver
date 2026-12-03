@@ -226,8 +226,6 @@ export function compSection({ photos: ph = null } = {}) {
     const x = latest(list, c.k);
     if (x) tiles.push(c.mass ? tile(bodyDisplay(x[c.k]), ` ${bodyUnit()}`, c.label, day(x.ts)) : tile(String(Math.round(x[c.k] * 10) / 10), '%', c.label, day(x.ts)));
   }
-  if (ph) tiles.push(ph.count ? tile(String(ph.count), '', ph.count === 1 ? 'Photo' : 'Photos', day(ph.latest), { onclick: ph.open })
-    : tile('+', '', 'Photo', 'Hidden till tapped', { onclick: ph.take, cls: '.add' }));
   // Measurements, only once someone has turned them on
   if (state.settings.measure) {
     const ms = measures(), spots = state.settings.measureSpots || ['waist', 'chest', 'arms'];
@@ -235,7 +233,13 @@ export function compSection({ photos: ph = null } = {}) {
   }
   return [
     h('div.section-head', h('h2.section-title', 'Body'), h('button.link', { onclick: () => addMenu(ph) }, '+ Add')),
-    h('section.card.body-card', h('div.bt-grid', tiles)),
+    h('section.card.body-card', h('div.bt-grid', tiles),
+      // Progress photos: a row you can tap (kept out of the grid, so every tile there is just a number)
+      ph ? h('button.ph-row', { onclick: ph.count ? ph.open : ph.take },
+        icon('camera', 17),
+        h('span.ph-row-t', ph.count ? 'Progress photos' : 'Add a progress photo'),
+        h('span.ph-row-s', ph.count ? `${ph.count} · ${day(ph.latest)}` : 'Hidden till tapped'),
+        h('span.ph-row-go', '›')) : null),
   ];
 }
 
