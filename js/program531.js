@@ -131,7 +131,7 @@ export function setup531() {
     }
     const others = state.plans.length;
     if (others + LIFTS.length > MAX_PLANS) {
-      if (!(await confirmBox('Make room for 5/3/1?', `It uses ${LIFTS.length} of your ${MAX_PLANS} plans. Your current plans will be removed (your workouts stay in History).`, { ok: 'Replace plans', danger: true }))) return;
+      if (!(await confirmBox('Make room for 5/3/1?', `It uses ${LIFTS.length} of your ${MAX_PLANS} plans. Your current plans will be removed (your workouts stay in Past workouts).`, { ok: 'Replace plans', danger: true }))) return;
     }
     commit((st) => {
       if (others + LIFTS.length > MAX_PLANS) st.plans = [];

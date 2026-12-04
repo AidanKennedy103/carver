@@ -53,9 +53,8 @@ export function workoutPage() {
       h('button.btn.gold.wide.build-btn', { onclick: () => push(coachPage) }, icon('trophy', 18), 'Build a program'),
       state.active ? null : startOptions(next),
 
-      h('div.section-head', h('h2.section-title', 'History'), state.workouts.length > 3 ? h('button.link', { onclick: () => push(historyScreen) }, `See all ${state.workouts.length}`) : null),
-      state.workouts.length ? h('section.card.list-card', state.workouts.slice(0, 3).map(historyCard)) : h('div.empty-small', 'Finished workouts show up here.'),
-      state.workouts.length > 3 ? h('button.btn.dark.wide.hist-more', { onclick: () => push(historyScreen) }, 'See more') : null,
+      // Past workouts live on their own page
+      state.workouts.length ? h('button.btn.dark.wide.hist-more', { onclick: () => push(historyScreen) }, icon('calendar', 16), 'See past workouts') : null,
       h('div.bottom-space'),
     );
   }
@@ -223,14 +222,14 @@ export function planMenu(p, after = () => {}) {
       savePlan({ ...structuredClone(p), id: uid(), name: p.name + ' copy', created: Date.now() });
       after();
     } },
-    { label: 'Delete plan', danger: true, onClick: async () => { if (await confirmBox(`Delete “${p.name}”?`, 'Your past workouts stay in History.', { ok: 'Delete', danger: true })) { deletePlan(p.id); after(); } } },
+    { label: 'Delete plan', danger: true, onClick: async () => { if (await confirmBox(`Delete “${p.name}”?`, 'Your past workouts stay in Past workouts.', { ok: 'Delete', danger: true })) { deletePlan(p.id); after(); } } },
   ]);
 }
 
 /** Delete a plan; Undo puts it back where it was. A day of your running program asks first. */
 export async function removePlan(p, after = () => {}) {
   const inProgram = coachProgram()?.plans.includes(p.id) || Object.values(program()?.plans || {}).includes(p.id);
-  if (inProgram && !(await confirmBox(`Delete “${p.name}”?`, 'It’s a day of your program, which will run without it. Your past workouts stay in History.', { ok: 'Delete', danger: true }))) return;
+  if (inProgram && !(await confirmBox(`Delete “${p.name}”?`, 'It’s a day of your program, which will run without it. Your past workouts stay in Past workouts.', { ok: 'Delete', danger: true }))) return;
   const at = state.plans.findIndex((x) => x.id === p.id);
   commit((s) => { s.plans = s.plans.filter((x) => x.id !== p.id); });
   after();
@@ -274,7 +273,7 @@ function historyScreen() {
   const el = h('div.page');
   const body = h('div.scroll-body');
   const draw = () => fill(body,
-    navBar({ title: 'History', backLabel: 'Workout' }),
+    navBar({ title: 'Past workouts', backLabel: 'Workout' }),
     state.workouts.length ? historyByWeek(state.workouts) : h('div.empty-small', 'Finished workouts show up here.'),
     h('div.bottom-space'));
   draw();

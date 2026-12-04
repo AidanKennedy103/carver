@@ -1778,7 +1778,7 @@ span.coach-day.done { background: var(--gold-bg); color: var(--gold); }
 .ed-main { margin-top: 6px; }
 .form > .btn.dark.wide { margin-top: 12px; }
 
-.hist-more { margin-top: 10px; }
+.hist-more { margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 8px; }
 
 .group-foot { display: flex; justify-content: center; gap: 20px; margin-top: 16px; }
 .group-hero .btn.wide { margin-top: 12px; }

@@ -372,7 +372,7 @@ async function startProgram(t, length, maxes) {
   const keep = state.plans.filter((p) => !p.coach);
   let replace = false;
   if (keep.length + t.plans.length > MAX_PLANS) {
-    if (!(await confirmBox('Make room?', `${t.name} uses ${t.plans.length} plans and you have ${keep.length} of your own (${MAX_PLANS} fit). Your plans will be removed; your workouts stay in History.`, { ok: 'Replace plans', danger: true }))) return false;
+    if (!(await confirmBox('Make room?', `${t.name} uses ${t.plans.length} plans and you have ${keep.length} of your own (${MAX_PLANS} fit). Your plans will be removed; your workouts stay in Past workouts.`, { ok: 'Replace plans', danger: true }))) return false;
     replace = true;
   }
   const plans = t.plans.map((pl) => planFrom(t, pl, maxes));
