@@ -124,7 +124,7 @@ function confidenceBar(m) {
       : h('span.conf-sub', `${m.confidence === 'Low' ? 'Could be off by a few hundred calories.' : 'Could still be off by a couple hundred calories.'} Reliable after about ${SURE.high.food} days of food and ${SURE.high.weigh} weigh-ins: ${more} to go.${m.confidence === 'Low' ? ' Don’t change your diet on it yet.' : ''}`));
 }
 
-/** Weight trend with a smaller line of calories eaten (7-day average) and your maintenance level under it. */
+/** Two panels on the same dates: your weight trend, and calories eaten (7-day average) against your maintenance. */
 function metaChart(m, days) {
   const start = Date.now() - days * 864e5;
   const weight = trend().filter((p) => p.x >= start);
@@ -133,21 +133,30 @@ function metaChart(m, days) {
     const k = ymd(ts);
     if (k === ymd()) continue;
     const t = dayTotals(k);
-    if (t.entries && t.kcal > 600) daily.push({ x: new Date(k + 'T12:00').getTime(), kcal: t.kcal });
+    if (t.entries && t.kcal > 600 && !daySkipped(k)) daily.push({ x: new Date(k + 'T12:00').getTime(), kcal: t.kcal });
   }
   const kcal = daily.map((d) => {
     const wk = daily.filter((e) => e.x <= d.x && e.x > d.x - 7 * 864e5);
     return { x: d.x, y: Math.round(wk.reduce((n, e) => n + e.kcal, 0) / wk.length) };
   });
+  // Same dates across both panels, each with its own scale
+  const xs = weight.map((p) => p.x).concat(kcal.map((p) => p.x));
+  const xDomain = [Math.min(...xs), Math.max(...xs)];
+  const day = (t) => fmtDate(t, { month: 'short', day: 'numeric' });
   return [
+    h('div.meta-panel-k', 'Weight trend', h('span', bodyUnit())),
     lineChart(weight.map((p) => ({ ...p, y: +bodyDisplay(p.y) })), {
-      height: 170, dots: false, fmtY: (v) => (Math.abs(v - Math.round(v)) < 0.05 ? Math.round(v) : v.toFixed(1)), label: 'Weight trend with calories eaten',
-      overlay: { data: kcal, color: COLORS.calories, ref: Math.round(m.tdee), refLabel: `${fmtNum(m.tdee)} kcal` },
-      tip: (p) => `<b>${bodyDisplay(p.raw)} ${bodyUnit()}</b><span>${p.over != null ? `${fmtNum(p.over)} kcal a day · ` : ''}${fmtDate(p.x, { month: 'short', day: 'numeric' })}</span>`,
+      height: 130, dots: false, xDomain, fmtY: (v) => (Math.abs(v - Math.round(v)) < 0.05 ? Math.round(v) : v.toFixed(1)), label: 'Weight trend',
+      tip: (p) => `<b>${bodyDisplay(p.raw)} ${bodyUnit()}</b><span>Trend ${p.y.toFixed(1)} · ${day(p.x)}</span>`,
+    }),
+    h('div.meta-panel-k', 'Calories eaten', h('span', '7-day average')),
+    lineChart(kcal, {
+      height: 110, dots: false, area: false, color: COLORS.calories, goal: Math.round(m.tdee), goalColor: COLORS.calories, xDomain, minSpan: 400,
+      fmtY: (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : v), label: 'Calories eaten, 7-day average, against maintenance', empty: 'Log food to see it here',
+      tip: (p) => `<b>${fmtNum(p.y)} kcal a day</b><span>${fmtNum(Math.abs(p.y - m.tdee))} ${p.y > m.tdee ? 'over' : 'under'} maintenance · ${day(p.x)}</span>`,
     }),
     h('div.chart-legend',
-      h('span', h('i.key-line', { style: { background: COLORS.gold } }), 'Weight trend'),
-      h('span', h('i.key-line.thin', { style: { background: COLORS.calories } }), 'Calories (7-day avg)'),
+      h('span', h('i.key-line', { style: { background: COLORS.calories } }), 'Calories eaten'),
       h('span', h('i.key-line.dash', { style: { borderColor: COLORS.calories } }), `Maintenance ${fmtNum(m.tdee)}`)),
   ];
 }

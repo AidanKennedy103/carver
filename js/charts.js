@@ -110,6 +110,7 @@ export function lineChart(data, opts = {}) {
   const xs = data.map((d) => d.x).concat(ov ? ov.data.map((d) => d.x) : []), ys = (opts.yFrom?.length ? opts.yFrom : data).map((d) => d.y).concat(goal != null ? [goal] : []);   // yFrom: scale to just these points (e.g. the range in view)
   const fit = opts.fit ? linFit(Array.isArray(opts.fit) ? opts.fit : data) : null;   // a dashed best-fit line: which way you're trending (opts.fit: true, or the points to fit)
   let x0 = Math.min(...xs), x1 = Math.max(...xs);
+  if (opts.xDomain) [x0, x1] = opts.xDomain;   // line up with another chart's dates
   if (x0 === x1) { x0 -= 864e5 * 3; x1 += 864e5 * 3; }
   // opts.scroll (days): show that many days across, and scroll side to side through the rest (starts at the newest)
   const wide = opts.scroll && axes ? Math.max(1, (x1 - x0) / (opts.scroll * 864e5)) : 1;
@@ -138,7 +139,7 @@ export function lineChart(data, opts = {}) {
       svg.append(lab);
     }
   }
-  if (goal != null) svg.append(s('line', { x1: padL, x2: W - padR, y1: py(goal), y2: py(goal), class: 'chart-goal' }));
+  if (goal != null) svg.append(s('line', { x1: padL, x2: W - padR, y1: py(goal), y2: py(goal), class: 'chart-goal', ...(opts.goalColor ? { style: `stroke:${opts.goalColor}; opacity:.8` } : {}) }));
 
   if (ov) {
     // Its own scale in the lower ~40% of the plot, drawn under the main line
