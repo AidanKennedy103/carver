@@ -8,7 +8,7 @@
 // Each person picks what they share with each group.
 
 import { h, fill, icon, push, pop, navBar, sheet, toast, actionSheet, confirmBox, promptBox, fmtDate, fmtNum, fmtDurationWords, swipe } from './ui.js';
-import { state, commit, ymd, addDays, dayTotals, weekStart, workoutStats, exercise, toDisplay, unit, DAY_SHORT, kcalHit, foodAim, tabOn, gymWorkouts, e1rm, e1rmHistory, splitPlans } from './store.js';
+import { state, commit, ymd, addDays, dayTotals, weekStart, workoutStats, exercise, toDisplay, unit, DAY_SHORT, kcalHit, foodAim, tabOn, gymWorkouts, e1rm, e1rmHistory, splitPlans, dayLog, dayGoals } from './store.js';
 import { client, enabled, account } from './cloud.js';
 import { signInSheet } from './account.js';
 import { activityType } from './fitness.js';
@@ -449,6 +449,7 @@ function describe(e) {
     case 'started': return { ico: 'pin', text: 'is at the gym', sub: d.name && d.name !== 'Workout' ? `Started ${d.name}` : '' };
     case 'gym': return { ico: 'pin', text: `is heading to the gym ${d.when || 'now'}`, sub: d.note || 'Join them?' };
     case 'note': return { ico: 'chat', text: 'posted', quote: d.text };
+    case 'food': return { ico: 'apple', text: 'posted their day of eating', sub: `${fmtNum(d.kcal || 0)} kcal · ${d.p || 0} g protein` };
     case 'workout': return {
       ico: 'dumbbell', text: `finished ${d.name}`,
       tiles: [d.mins ? ['Time', fmtDurationWords(d.mins * 6e4)] : null, d.sets ? ['Sets', String(d.sets)] : null, d.kg ? ['Volume', `${fmtNum(+toDisplay(d.kg))} ${unit()}`] : null].filter(Boolean),
@@ -508,7 +509,7 @@ export function tidyFeed(feed) {
 
 const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
-const CAN_REACT = new Set(['workout', 'cardio', 'week', 'photo', 'habit', 'challenge', 'gym', 'protein', 'kcal', 'weekly', 'note']);
+const CAN_REACT = new Set(['workout', 'cardio', 'week', 'photo', 'habit', 'challenge', 'gym', 'protein', 'kcal', 'weekly', 'note', 'food']);
 
 // Reactions: a few emojis you can pin to a post (one of each per person). Older 'kudos' show as a clap.
 export const REACTS = [['fire', '🔥'], ['strong', '💪'], ['clap', '👏'], ['heart', '❤️'], ['laugh', '😂'], ['wow', '😮']];
@@ -704,6 +705,7 @@ const when = (iso) => `${dayHead(iso)} at ${clock(iso)}`;
 
 export function eventRow(e, { showGroup = false, time = 'ago', actions = null } = {}) {
   if (actions && e.kind === 'workout' && e.data?.mus) return workoutCard(e, { time, actions });
+  if (actions && e.kind === 'food') return foodCard(e, { time, actions });
   const x = describe(e);
   const grp = showGroup ? myGroups().find((g) => g.id === e.group_id)?.name : null;
   return h('div.feed-row' + (x.bad ? '.bad' : '') + (e.kind === 'weekly' ? '.weekly' : '') + (x.prs?.length ? '.has-pr' : ''),
@@ -1025,6 +1027,7 @@ export function groupsScreen({ tab = false } = {}) {
     if (!p) { toast('Social needs the latest server update (supabase/social6.sql).'); return; }
     actionSheet('Post', [
       { label: 'Write a post', onClick: () => writePost(p, refresh) },
+      { label: 'Post your day of eating', onClick: () => postDay() },
       { label: 'Share a workout', onClick: () => {
         const recent = state.workouts.slice(0, 5);
         if (!recent.length) { toast('Finish a workout first'); return; }
@@ -1384,6 +1387,95 @@ function prsBox(prs) {
       ? rankCard({ ...x.rank, n: x.n, kg: x.kg })
       : h('div.me-pr', h('span.tab-pick-text', h('b', x.n), h('span.tab-pick-sub', 'Est. 1-rep max')), h('b.me-pr-kg', `${fmtNum(Math.round(+toDisplay(x.kg)))} ${unit()}`)))),
   ];
+}
+
+// ---------- A day of eating as a post ----------
+const MACRO_TILES = [['kcal', 'Calories', ''], ['p', 'Protein', ' g'], ['c', 'Carbs', ' g'], ['f', 'Fat', ' g']];
+const r0 = (n) => Math.round(n || 0);
+
+/** Post a day's calories and macros, and the foods if you want people to see them. */
+export async function postDay(day = ymd()) {
+  if (!account()) { signInSheet(); return; }
+  const { MEALS, amountText } = await import('./food-util.js');
+  let p;
+  try { p = await ensureProfile(); } catch { p = null; }
+  if (!p) { toast('Posting needs the latest server update (supabase/social6.sql).'); return; }
+  let showFoods = false, when = day;
+  const box = h('div');
+  const note = h('textarea.sum-note', { rows: 2, maxlength: 280, placeholder: 'How did eating go?', 'aria-label': 'Caption' });
+  const build = () => {
+    const t = dayTotals(when), g = dayGoals(when);
+    const data = { day: when, kcal: r0(t.kcal), p: r0(t.p), c: r0(t.c), f: r0(t.f), goal: { kcal: r0(g.kcal), p: r0(g.p), c: r0(g.c), f: r0(g.f) } };
+    if (showFoods) data.foods = dayLog(when).slice(0, 60).map((e) => ({ m: MEALS.find((x) => x.id === e.meal)?.name || 'Snacks', n: e.name, a: e.quick ? '' : amountText(e), kcal: r0(e.n?.kcal), p: r0(e.n?.p) }));
+    return data;
+  };
+  const sw = (on) => h('span.switch' + (on ? '.on' : ''), h('i'));
+  const draw = () => {
+    const d = build();
+    fill(box,
+      h('div.segment.day-seg', [[ymd(), 'Today'], [addDays(ymd(), -1), 'Yesterday'], ...(day < addDays(ymd(), -1) ? [[day, fmtDate(Date.parse(day + 'T12:00'), { month: 'short', day: 'numeric' })]] : [])].map(([k, label]) => h('button' + (when === k ? '.on' : ''), { onclick: () => { when = k; draw(); } }, label))),
+      dayTotals(when).entries ? foodTiles(d) : h('div.empty-small', 'Nothing logged that day.'),
+      h('div.group', h('button.group-row', { onclick: () => { showFoods = !showFoods; draw(); } },
+        h('span.tab-pick-text', h('span', 'Show what I ate'), h('span.tab-pick-sub', showFoods ? `People can tap the post to see all ${dayLog(when).length} foods` : 'Just the totals')), sw(showFoods))));
+  };
+  draw();
+  let busy = false;
+  const s = sheet(h('div.form',
+    h('div.sheet-head', h('button.link', { onclick: () => s.close() }, 'Cancel'), h('div.sheet-title', 'Post your day'), h('button.link.strong', { onclick: send }, 'Post')),
+    box, h('div.sum-fields', note)));
+  async function send() {
+    if (busy) return;
+    if (!dayTotals(when).entries) { toast('Log some food that day first'); return; }
+    busy = true;
+    try {
+      const data = build();
+      if (note.value.trim()) data.note = note.value.trim();
+      const db = await client();
+      const { error } = await db.from('carver_events').upsert({ group_id: p.id, user_id: account().id, kind: 'food', ref: 'd:' + when, data }, { onConflict: 'group_id,user_id,ref' });
+      if (error) throw error;
+      s.close(); toast('Posted');
+    } catch (e) { busy = false; toast(/check constraint|kind_check/i.test(e?.message || '') ? 'Food posts need the latest server update (supabase/social8.sql).' : 'Couldn’t post. Are you online?'); }
+  }
+}
+
+/** Calories, protein, carbs and fat, each against the goal. */
+function foodTiles(d) {
+  return h('div.food-tiles', MACRO_TILES.map(([k, label, u]) => {
+    const goal = d.goal?.[k];
+    return h('div.food-tile' + (k === 'kcal' ? '.big' : ''),
+      h('span', label), h('b', fmtNum(d[k] || 0) + u),
+      goal ? h('i.food-bar', h('i', { style: `width:${Math.min(100, Math.round(((d[k] || 0) / goal) * 100))}%` })) : null,
+      goal ? h('em', `of ${fmtNum(goal)}${u}`) : null);
+  }));
+}
+
+/** A day-of-eating post in the feed. */
+function foodCard(e, { time = 'day', actions = null } = {}) {
+  const d = e.data || {};
+  const dayName = d.day === ymd(Date.parse(e.created_at)) ? 'Day of eating' : `Day of eating · ${fmtDate(Date.parse(d.day + 'T12:00'), { weekday: 'short', month: 'short', day: 'numeric' })}`;
+  return h('div.wo-card',
+    h('div.wc-head', avatar(e.who, e.user_id),
+      h('div.wc-who', h('b', e.me ? 'You' : e.who), h('span', time === 'day' ? when(e.created_at) : ago(e.created_at))),
+      postMenu(e, actions)),
+    h('div.wc-title', dayName),
+    d.note ? h('div.wc-note', d.note) : null,
+    foodTiles(d),
+    d.foods?.length ? h('button.food-see', { onclick: () => foodsSheet(e) }, `See what ${e.me ? 'you' : e.who} ate`, h('span.muted', ` · ${d.foods.length} food${d.foods.length === 1 ? '' : 's'}`), icon('back', 14)) : null,
+    actions ? postActions(e, actions.redraw, actions.remove) : null);
+}
+
+/** Everything in a posted day, by meal. */
+function foodsSheet(e) {
+  const d = e.data || {}, meals = [];
+  for (const x of d.foods || []) { let m = meals.find((y) => y.n === x.m); if (!m) meals.push(m = { n: x.m, list: [] }); m.list.push(x); }
+  const s = sheet(h('div.form',
+    h('div.sheet-head', h('span'), h('div.sheet-title', e.me ? 'What you ate' : `What ${e.who} ate`), h('button.link.strong', { onclick: () => s.close() }, 'Done')),
+    foodTiles(d),
+    meals.map((m) => [
+      h('label.form-label', `${m.n} · ${fmtNum(m.list.reduce((n, x) => n + (x.kcal || 0), 0))} kcal`),
+      h('div.group', m.list.map((x) => h('div.group-row.food-row', h('span.tab-pick-text', h('span', x.n), x.a ? h('span.tab-pick-sub', x.a) : null),
+        h('span.food-row-n', h('b', fmtNum(x.kcal || 0)), x.p ? h('span', `${x.p} g protein`) : null)))),
+    ])));
 }
 
 /** Every workout someone has posted, newest first. */

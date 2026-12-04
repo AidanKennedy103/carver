@@ -9,6 +9,7 @@ import { MACROS, MICROS } from './foods.js';
 import { goalsButton } from './goals.js';
 import { scanBarcode } from './barcode.js';
 import { MEALS, MACRO_COLOR, r0, amountText, dayLabel } from './food-util.js';
+import { account } from './cloud.js';
 import { quickAdd } from './quickadd.js';
 import { addFood, amountSheet } from './foodpicker.js';
 import { microsScreen, reportScreen } from './nutrition-report.js';
@@ -51,7 +52,8 @@ export function nutritionPage() {
             bar(t[m.k], g[m.k], MACRO_COLOR[m.k]))))),
         h('div.fuel-foot',
           h('button.link.fuel-link', { onclick: () => push(() => microsScreen(viewDate)) }, `Fuel score ${fuelScore(t, g) ?? '–'}`, h('span.muted', ' · nutrients'), icon('back', 14)),
-          h('button.link.fuel-link', { onclick: () => push(reportScreen) }, 'Report', icon('back', 14)))),
+          h('button.link.fuel-link', { onclick: () => push(reportScreen) }, 'Report', icon('back', 14)),
+          entries.length && account() ? h('button.link.fuel-link', { onclick: () => import('./groups.js').then((m) => m.postDay(viewDate)) }, 'Post', icon('back', 14)) : null)),
 
       h('div.log-bar',
         h('button.log-main', { onclick: () => addFood({ date: viewDate }) }, icon('search', 18), 'Log food'),

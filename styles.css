@@ -3008,3 +3008,19 @@ button.stat.time { font: inherit; color: inherit; text-align: inherit; backgroun
 .me-day-name { display: block; font-size: 15px; margin-bottom: 6px; }
 .me-day-ex { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; padding: 3px 0; color: var(--text-2); }
 .me-day-sets { color: var(--muted); white-space: nowrap; }
+
+/* Day of eating posts */
+.food-tiles { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 6px; margin: 12px 0 4px; }
+.food-tile { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 9px 10px; border-radius: 12px; background: var(--surface-2); }
+.food-tile span { font-size: 11px; color: var(--muted); font-weight: 600; }
+.food-tile b { font-size: 16px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.food-tile.big b { color: var(--gold); }
+.food-tile em { font-style: normal; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.food-bar { display: block; height: 4px; border-radius: 2px; background: rgba(var(--ink), .08); overflow: hidden; margin: 3px 0 1px; }
+.food-bar i { display: block; height: 100%; border-radius: 2px; background: var(--gold); }
+.food-see { display: flex; align-items: center; gap: 4px; width: 100%; margin-top: 10px; padding: 11px 12px; border-radius: 12px; background: var(--surface-2); font-weight: 600; font-size: 14px; color: var(--text); }
+.food-see .muted { flex: 1; text-align: left; font-weight: 500; }
+.food-see svg { transform: rotate(180deg); color: var(--muted); }
+.food-row-n { display: grid; justify-items: end; flex: none; }
+.food-row-n span { font-size: 11px; color: var(--muted); }
+.day-seg { margin-bottom: 4px; }
