@@ -11,12 +11,13 @@ alter table public.carver_reactions add constraint carver_reactions_kind_check
 -- The notification says which emoji
 create or replace function public.carver_notify_reply() returns trigger
 language plpgsql security definer set search_path = public as $$
+declare r jsonb := to_jsonb(new);   -- a heart has no body and a comment no kind: read them as json so neither errors
 begin
   perform net.http_post(
     url := 'https://hfayaseunuyfxlyebwzc.supabase.co/functions/v1/carver-push',
     body := jsonb_build_object('reply', jsonb_build_object('table', tg_table_name, 'event', new.event_id, 'user', new.user_id,
-      'text', case when tg_table_name = 'carver_comments' then new.body else null end,
-      'kind', case when tg_table_name = 'carver_reactions' then new.kind else null end)),
+      'text', r->>'body',
+      'kind', r->>'kind')),
     headers := '{"Content-Type": "application/json"}'::jsonb);
   return new;
 end $$;
