@@ -2994,3 +2994,11 @@ button.stat.time { font: inherit; color: inherit; text-align: inherit; backgroun
 .me-row.tap { cursor: pointer; }
 .me-row.tap:active { background: var(--surface-2); }
 .req-x { color: var(--muted); }
+.pick-check { flex: none; width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center; box-shadow: inset 0 0 0 1.5px var(--line-2); color: var(--on-gold); }
+.pick-check.on { background: var(--gold); box-shadow: none; }
+.me-prs { display: grid; gap: 10px; padding: 12px; }
+.me-prs .rank { margin: 0; }
+.me-pr { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line-2); }
+.me-pr .tab-pick-text { flex: 1; }
+.me-pr-kg { font-size: 18px; font-weight: 800; white-space: nowrap; }
+.me-rank-ask { margin-top: 10px; }

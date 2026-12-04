@@ -8,7 +8,7 @@
 // Each person picks what they share with each group.
 
 import { h, fill, icon, push, pop, navBar, sheet, toast, actionSheet, confirmBox, promptBox, fmtDate, fmtNum, fmtDurationWords, swipe } from './ui.js';
-import { state, commit, ymd, addDays, dayTotals, weekStart, workoutStats, exercise, toDisplay, unit, DAY_SHORT, kcalHit, foodAim, tabOn, gymWorkouts, e1rm } from './store.js';
+import { state, commit, ymd, addDays, dayTotals, weekStart, workoutStats, exercise, toDisplay, unit, DAY_SHORT, kcalHit, foodAim, tabOn, gymWorkouts, e1rm, e1rmHistory } from './store.js';
 import { client, enabled, account } from './cloud.js';
 import { signInSheet } from './account.js';
 import { activityType } from './fitness.js';
@@ -227,6 +227,7 @@ export async function publish() {
     if (!myGroups().length) await loadGroups();
     const p = await ensureProfile();
     if (!p) return;
+    syncCard().catch(() => {});   // new PRs reach your profile
     const groups = [profileTarget(p)];
     const done = new Set(cache('carver.posted') || []);
     const rows = [];
@@ -264,25 +265,29 @@ const RANK_LIFTS = { bench: { n: 'Bench', m: 1.15, f: 0.65 }, squat: { n: 'Squat
 const AGE_BANDS = [[24, '18–24', 0.93], [34, '25–34', 1], [44, '35–44', 0.97], [54, '45–54', 0.9], [200, '55+', 0.8]];
 const SPREAD = 0.3;   // how widely lifters vary (log scale): beginner ≈ 5th percentile, elite ≈ 95th
 const normCdf = (z) => { const t = 1 / (1 + 0.3275911 * Math.abs(z) / Math.SQRT2); const e = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-z * z / 2); return z >= 0 ? (1 + e) / 2 : (1 - e) / 2; };
-/** The best-ranked PR in a workout: { n: 'Bench', p: 78, g: 'Men 25–34', z, kg: estimated 1-rep max }, or null without your sex, age and weight. */
-function prRank(w) {
+/** Where an estimated 1-rep max (kg) on a ranked lift lands: { n, p, g, z, kg }, or null without your sex and age. */
+function liftRank(exId, top, when = Date.now()) {
   const p = state.profile || {};
-  if (!(p.sex === 'm' || p.sex === 'f') || !p.birthYear) return null;
-  const age = new Date(w.start || Date.now()).getFullYear() - p.birthYear;
-  const band = AGE_BANDS.find(([top]) => age <= top);
+  const lift = RANK_LIFTS[exId];
+  if (!lift || !top || !(p.sex === 'm' || p.sex === 'f') || !p.birthYear) return null;
+  const age = new Date(when).getFullYear() - p.birthYear;
+  const band = AGE_BANDS.find(([t]) => age <= t);
   const ref = p.sex === 'f' ? 62 : 80;
   // your latest weigh-in; without one, an average-sized lifter
   const bw = [...(state.body?.weights || [])].sort((a, b) => b.ts - a.ts)[0]?.kg || ref;
+  const typical = lift[p.sex] * ref * Math.pow(bw / ref, 0.67) * band[2];
+  const z = Math.max(-2.9, Math.min(2.9, Math.log(top / typical) / SPREAD));
+  const pct = Math.max(1, Math.min(99, Math.round(normCdf(z) * 100)));
+  return { n: lift.n, p: pct, g: `${p.sex === 'f' ? 'Women' : 'Men'} ${band[1]}`, z: Math.round(z * 100) / 100, kg: Math.round(top * 10) / 10 };
+}
+/** The best-ranked PR in a workout: { n: 'Bench', p: 78, g: 'Men 25–34', z, kg: estimated 1-rep max }, or null without your sex, age and weight. */
+function prRank(w) {
   let best = null;
   for (const e of w.exercises || []) {
-    const lift = RANK_LIFTS[e.exId];
-    if (!lift || !(w.prList || []).some((x) => x.exId === e.exId)) continue;
+    if (!RANK_LIFTS[e.exId] || !(w.prList || []).some((x) => x.exId === e.exId)) continue;
     const top = Math.max(0, ...workSetsOf(e).map((x) => e1rm(x.weight, x.reps)));
-    if (!top) continue;
-    const typical = lift[p.sex] * ref * Math.pow(bw / ref, 0.67) * band[2];
-    const z = Math.max(-2.9, Math.min(2.9, Math.log(top / typical) / SPREAD));
-    const pct = Math.max(1, Math.min(99, Math.round(normCdf(z) * 100)));
-    if (!best || pct > best.p) best = { n: lift.n, p: pct, g: `${p.sex === 'f' ? 'Women' : 'Men'} ${band[1]}`, z: Math.round(z * 100) / 100, kg: Math.round(top * 10) / 10 };
+    const r = liftRank(e.exId, top, w.start || Date.now());
+    if (r && (!best || r.p > best.p)) best = r;
   }
   return best;
 }
@@ -1234,10 +1239,101 @@ function requestsBox(requests, after) {
 /** What a profile shows under the top: their PRs and split (only what they chose). */
 function profileCard(card, me, edit) {
   const out = [];
+  if (card?.prs?.length) out.push(prsBox(card.prs));
   if (!out.length) return me ? h('button.card.me-empty', { onclick: edit },
     h('b', 'Your profile shows nothing else yet'),
     h('span', 'Add your PRs or your split in Edit profile. People only see workouts you post.')) : null;
   return out;
+}
+
+// ---------- What your profile shows: nothing until you pick it ----------
+/** Your choices: { prs: [exercise ids], rank, split, wt }. */
+const cardPrefs = () => state.profile.card || {};
+const setCardPrefs = (patch) => commit((st) => { st.profile.card = { ...(st.profile.card || {}), ...patch }; });
+/** Your best estimated 1-rep max for an exercise (kg). */
+const best1rm = (exId) => Math.max(0, ...e1rmHistory(exId).map((x) => x.y));
+/** Lifts you could show: weight-and-reps exercises you've logged, most logged first. */
+function liftChoices() {
+  const count = new Map();
+  for (const w of gymWorkouts()) for (const e of w.exercises) {
+    if (exercise(e.exId).type !== 'wr' || !(e.sets || []).some((s) => s.done && s.weight && s.reps)) continue;
+    count.set(e.exId, (count.get(e.exId) || 0) + 1);
+  }
+  return [...count.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+}
+/** The card other people see, built from your choices and your logged lifts. */
+function buildCard() {
+  const c = cardPrefs(), out = {};
+  const prs = (c.prs || []).map((id) => {
+    const kg = best1rm(id);
+    if (!kg) return null;
+    const r = c.rank ? liftRank(id, kg) : null;
+    return { n: exercise(id).name, kg: Math.round(kg * 10) / 10, ...(r ? { rank: { p: r.p, g: r.g, z: r.z } } : {}) };
+  }).filter(Boolean);
+  if (prs.length) out.prs = prs;
+  return out;
+}
+/** Send your card to the server if it changed (new PRs, new choices). */
+export async function syncCard(force = false) {
+  const p = myProfile();
+  if (!p || !account()) return false;
+  const card = buildCard(), key = p.id + JSON.stringify(card);
+  if (!force && cache('carver.cardSent') === key) return true;
+  const db = await client();
+  const { error } = await db.from('carver_profile_cards').upsert({ profile: p.id, card, updated_at: new Date().toISOString() });
+  if (!error) cache('carver.cardSent', key);
+  return !error;
+}
+
+/** Pick which lifts show on your profile, and whether to show where you rank. */
+function prPicker(after) {
+  const c = cardPrefs();
+  const picked = new Set(c.prs || []);
+  let rank = !!c.rank;
+  const lifts = liftChoices();
+  const list = h('div.group');
+  const extra = h('div');
+  const sw = (on) => h('span.switch' + (on ? '.on' : ''), h('i'));
+  const draw = () => {
+    fill(list, lifts.length ? lifts.map((id) => {
+      const on = picked.has(id);
+      return h('button.group-row', { 'aria-pressed': String(on), onclick: () => { if (on) picked.delete(id); else if (picked.size < 8) picked.add(id); else toast('Up to 8 lifts'); draw(); } },
+        h('span.tab-pick-text', h('span', exercise(id).name), h('span.tab-pick-sub', `Est. 1-rep max ${fmtNum(Math.round(+toDisplay(best1rm(id))))} ${unit()}`)),
+        h('span.pick-check' + (on ? '.on' : ''), on ? icon('check', 15) : null));
+    }) : h('div.empty-small', 'Log a few lifts first, then pick the ones to show.'));
+    const rankable = [...picked].some((id) => RANK_LIFTS[id]);
+    const pr = state.profile || {};
+    const need = rank && rankable && (!(pr.sex === 'm' || pr.sex === 'f') || !pr.birthYear);
+    fill(extra, rankable ? [
+      h('div.group', h('button.group-row', { onclick: () => { rank = !rank; draw(); } },
+        h('span.tab-pick-text', h('span', 'Show where I rank'), h('span.tab-pick-sub', 'Bench, squat, deadlift and overhead press: the bell curve for lifters your sex and age')), sw(rank))),
+      need ? h('div.rank-ask.me-rank-ask',
+        h('div.segment', ['m', 'f'].map((k) => h('button' + (pr.sex === k ? '.on' : ''), { onclick: () => { commit((st) => { st.profile.sex = k; }); draw(); } }, k === 'm' ? 'Male' : 'Female'))),
+        h('input.field', { type: 'number', inputmode: 'numeric', placeholder: 'Age', value: pr.birthYear ? new Date().getFullYear() - pr.birthYear : '',
+          onchange: (ev) => { const a = +ev.target.value; if (a >= 13 && a <= 100) commit((st) => { st.profile.birthYear = new Date().getFullYear() - a; }); } })) : null,
+    ] : null);
+  };
+  draw();
+  const s = sheet(h('div.form',
+    h('div.sheet-head', h('button.link', { onclick: () => s.close() }, 'Cancel'), h('div.sheet-title', 'PRs on my profile'), h('button.link.strong', { onclick: save }, 'Save')),
+    h('p.fine', 'Your best estimated 1-rep max on each lift you pick. It updates as you get stronger.'),
+    list, extra));
+  async function save() {
+    setCardPrefs({ prs: lifts.filter((id) => picked.has(id)), rank });
+    s.close();
+    try { if (!(await syncCard(true))) throw 0; toast('Saved'); } catch { toast('Saved here. It reaches your profile next time you’re online.'); }
+    after?.();
+  }
+}
+
+/** Lifts on someone's profile: each with its 1-rep max, and the bell curve if they show it. */
+function prsBox(prs) {
+  return [
+    h('div.section-head', h('h2.section-title', 'PRs')),
+    h('section.card.me-prs', prs.map((x) => x.rank
+      ? rankCard({ ...x.rank, n: x.n, kg: x.kg })
+      : h('div.me-pr', h('span.tab-pick-text', h('b', x.n), h('span.tab-pick-sub', 'Est. 1-rep max')), h('b.me-pr-kg', `${fmtNum(Math.round(+toDisplay(x.kg)))} ${unit()}`)))),
+  ];
 }
 
 /** Every workout someone has posted, newest first. */
@@ -1313,10 +1409,21 @@ function editProfile(after) {
   const handle = h('input', { value: p.handle || '', maxlength: 20, placeholder: 'username', autocapitalize: 'none', autocorrect: 'off', spellcheck: false, 'aria-label': 'Username',
     oninput: (ev) => { ev.target.value = ev.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, ''); } });
   const bio = h('textarea', { maxlength: 160, rows: 3, placeholder: 'A line about you: what you train for, your gym…', 'aria-label': 'Bio' }, p.bio || '');
+  const shows = h('div.group');
   const s = sheet(h('div.form',
     h('div.sheet-head', h('button.link', { onclick: () => s.close() }, 'Cancel'), h('div.sheet-title', 'Edit profile'), h('button.link.strong', { onclick: save }, 'Save')),
     h('div.sum-fields.me-fields', name, h('label.me-at', h('span', '@'), handle), bio),
-    h('p.fine', 'People find you by your name or username. Anyone who follows you sees your posts.')));
+    h('label.form-label', 'On your profile'),
+    shows,
+    h('p.fine', 'People find you by your name or username. They only see workouts you post, and only what you add here.')));
+  function drawShows() {
+    const c = cardPrefs();
+    const names = (c.prs || []).map((id) => exercise(id).name);
+    fill(shows,
+      h('button.group-row', { onclick: () => prPicker(() => { drawShows(); after?.(); }) },
+        h('span.tab-pick-text', h('span', 'PRs'), h('span.tab-pick-sub', names.length ? names.join(', ') : 'Off')), h('span.row-val', '›')));
+  }
+  drawShows();
   async function save() {
     const n = name.value.trim(), u = handle.value.trim() || null, b = bio.value.trim() || null;
     if (!n) { toast('Add your name'); return; }
