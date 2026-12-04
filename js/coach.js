@@ -709,7 +709,7 @@ function volumePanel(t) {
 
 function programScreen(t0) {
   const t = structuredClone(t0);   // your copy: edit the days before you start
-  let length = t.ongoingOnly ? 'ongoing' : 12;
+  let length = 'ongoing';   // blocks are a choice, not the default
   let lifts = mainLifts(t);
   let maxes = maxInputs(lifts);
   const edited = () => JSON.stringify(t.plans) !== JSON.stringify(t0.plans);
