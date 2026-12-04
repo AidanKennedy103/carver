@@ -48,11 +48,13 @@ export async function loadGroups() {
   const u = account();
   if (!u) return [];
   const db = await client();
-  const { data, error } = await db.from('carver_members').select('name, shares, carver_groups(id, name, code, created_by)').eq('user_id', u.id);
+  let { data, error } = await db.from('carver_members').select('name, shares, carver_groups(id, name, code, created_by, personal, handle, bio)').eq('user_id', u.id);
+  if (error) ({ data, error } = await db.from('carver_members').select('name, shares, carver_groups(id, name, code, created_by)').eq('user_id', u.id));   // before social6.sql
   if (error) throw error;
   const list = (data || []).filter((r) => r.carver_groups).map((r) => ({
     id: r.carver_groups.id, name: r.carver_groups.name, code: r.carver_groups.code,
-    owner: r.carver_groups.created_by === u.id, myName: r.name, shares: r.shares || {},
+    owner: r.carver_groups.created_by === u.id, createdBy: r.carver_groups.created_by, myName: r.name, shares: r.shares || {},
+    personal: !!r.carver_groups.personal, handle: r.carver_groups.handle || null, bio: r.carver_groups.bio || null,
   })).sort((a, b) => a.name.localeCompare(b.name));
   return cache('carver.groups', list);
 }
@@ -62,7 +64,7 @@ export async function loadFeed(groupIds = myGroups().map((g) => g.id)) {
   if (!groupIds.length || !account()) return [];
   const db = await client();
   const [ev, mem] = await Promise.all([
-    db.from('carver_events').select('id, group_id, user_id, kind, data, created_at').in('group_id', groupIds).order('created_at', { ascending: false }).limit(80),
+    db.from('carver_events').select('id, group_id, user_id, kind, ref, data, created_at').in('group_id', groupIds).order('created_at', { ascending: false }).limit(80),
     db.from('carver_members').select('group_id, user_id, name, joined_at').in('group_id', groupIds),
   ]);
   if (ev.error) throw ev.error;
@@ -113,6 +115,28 @@ export function prAlert(feed) {
 export const groupMembers = (gid) => (cache('carver.members') || {})[gid] || [];
 
 const defaultName = () => state.profile.name?.trim() || account()?.email?.split('@')[0] || 'Me';
+
+// ---------- Your profile: the one place your posts go; people who follow you see them ----------
+/** Your profile ({ id, name, handle, bio, … }), or null before it's made. */
+export const myProfile = () => myGroups().find((g) => g.personal && g.owner) || null;
+/** Profiles you follow. */
+export const following = () => myGroups().filter((g) => g.personal && !g.owner);
+// Weights show on your posts unless you turn them off on the post itself
+const profileTarget = (p) => ({ ...p, shares: { ...p.shares, numbers: p.shares?.numbers !== false } });
+let profileP = null;
+/** Your profile, made the first time it's needed (needs supabase/social6.sql). */
+export async function ensureProfile() {
+  if (!account()) return null;
+  if (myProfile()) return myProfile();
+  profileP ||= (async () => {
+    const db = await client();
+    const { error } = await db.rpc('carver_my_profile', { member_name: defaultName() });
+    if (error) throw error;
+    await loadGroups();
+    return myProfile();
+  })().finally(() => { profileP = null; });
+  return profileP;
+}
 
 async function askName() {
   if (state.profile.name?.trim()) return state.profile.name.trim();
@@ -200,15 +224,19 @@ function happenings() {
 
 let posting = false;
 /** Post anything new to each group you share it with. Safe to call often: each thing posts once. */
+const POST_KINDS = new Set(['workout', 'cardio', 'week']);   // daily goals stay off the feed for now
 export async function publish() {
   if (!enabled() || !account() || posting) return;
   posting = true;
   try {
-    const groups = myGroups().length ? myGroups() : await loadGroups();
-    if (!groups.length) return;
+    if (!myGroups().length) await loadGroups();
+    const p = await ensureProfile();
+    if (!p) return;
+    const groups = [profileTarget(p)];
     const done = new Set(cache('carver.posted') || []);
     const rows = [];
     for (const item of happenings()) {
+      if (!POST_KINDS.has(item.kind)) continue;
       for (const gr of groups) {
         if (gr.shares[item.share] === false) continue;
         const key = gr.id + '|' + item.ref;
@@ -317,14 +345,17 @@ function forGroup(data, gr) {
 }
 
 /** The groups a finished workout goes to. */
-export const postTargets = () => (account() ? myGroups().filter((g) => g.shares?.workouts !== false) : []);
+/** Where a finished workout posts: your profile (made when you first post, if it isn't yet). */
+export const postTargets = () => (account() ? [myProfile() ? profileTarget(myProfile()) : { id: null, name: 'your followers', shares: { numbers: true } }] : []);
 
 /** Post a workout from its after-workout page, with an optional photo. Returns how many groups got it. */
 export async function postFinished(w, photo = null) {
   const db = await client();
   const done = new Set(cache('carver.posted') || []);
   const rows = [];
-  for (const g of postTargets()) {
+  let targets = postTargets();
+  if (targets[0] && !targets[0].id) targets = [profileTarget(await ensureProfile())];
+  for (const g of targets) {
     const key = g.id + '|w:' + w.id;
     if (done.has(key)) continue;
     let data = forGroup(workoutPost(w), g);
@@ -352,24 +383,15 @@ export function workoutPreview(w, photoUrl = null) {
 }
 
 /** Post one workout to a group you pick (even if that group doesn't get workouts automatically). */
-export async function postWorkout(w, only = null) {
+export async function postWorkout(w) {
   if (!account()) { signInSheet(); return; }
-  const groups = myGroups().length ? myGroups() : await loadGroups().catch(() => []);
-  if (!groups.length) { toast('Make or join a group first (Social)'); return; }
-  const send = async (list) => {
-    try {
-      const db = await client();
-      const rows = list.map((g) => ({ group_id: g.id, user_id: account().id, kind: 'workout', ref: 'w:' + w.id, data: forGroup(workoutPost(w), g) }));
-      const { error } = await db.from('carver_events').upsert(rows, { onConflict: 'group_id,user_id,ref', ignoreDuplicates: true });
-      if (error) throw error;
-      toast(list.length === 1 ? `Posted to ${list[0].name}` : `Posted to ${list.length} groups`);
-    } catch { toast('Couldn’t post. Are you online?'); }
-  };
-  if (only) { send([only]); return; }
-  actionSheet('Post this workout', [
-    ...groups.map((g) => ({ label: g.name, onClick: () => send([g]) })),
-    ...(groups.length > 1 ? [{ label: 'All my groups', onClick: () => send(groups) }] : []),
-  ]);
+  try {
+    const p = profileTarget(await ensureProfile());
+    const db = await client();
+    const { error } = await db.from('carver_events').upsert([{ group_id: p.id, user_id: account().id, kind: 'workout', ref: 'w:' + w.id, data: forGroup(workoutPost(w), p) }], { onConflict: 'group_id,user_id,ref', ignoreDuplicates: true });
+    if (error) throw error;
+    toast('Posted');
+  } catch { toast('Couldn’t post. Are you online?'); }
 }
 
 /**
@@ -757,11 +779,10 @@ function groupPhoto(path) {
 /** Share one of your progress photos with a group (asks which one). */
 export async function sharePhoto(photo) {
   if (!account()) { signInSheet(); return; }
-  const groups = myGroups().length ? myGroups() : await loadGroups().catch(() => []);
-  if (!groups.length) { toast('Make or join a group first (Home → Groups)'); return; }
-  const go = async (g) => {
-    if (!(await confirmBox(`Share with ${g.name}?`, 'Everyone in the group can see this photo. You can delete it from the group later.', { ok: 'Share' }))) return;
+  const go = async () => {
+    if (!(await confirmBox('Share this photo?', 'Everyone who follows you will see it. You can delete it later.', { ok: 'Share' }))) return;
     try {
+      const g = await ensureProfile();
       const { getRecord } = await import('./photos.js');
       const rec = await getRecord(photo.id);
       if (!rec) throw new Error('missing');
@@ -771,11 +792,10 @@ export async function sharePhoto(photo) {
       if (up.error) throw up.error;
       const { error } = await db.from('carver_events').upsert({ group_id: g.id, user_id: account().id, kind: 'photo', ref: 'ph:' + photo.id, data: { path, ts: photo.ts } }, { onConflict: 'group_id,user_id,ref', ignoreDuplicates: true });
       if (error) throw error;
-      toast(`Shared with ${g.name}`);
+      toast('Shared');
     } catch { toast('Couldn’t share it. Check your connection.'); }
   };
-  if (groups.length === 1) go(groups[0]);
-  else actionSheet('Share with', groups.map((g) => ({ label: g.name, onClick: () => go(g) })));
+  go();
 }
 
 /** Remove one of your own posts (and its photo) from a group. */
@@ -826,291 +846,259 @@ export function groupsCard() {
   return box;
 }
 
-// ---------- Groups screen ----------
+// ---------- Social: one feed of you and everyone you follow ----------
 
-let selected = null;
-let gtab = 'feed';   // inside a group: feed, week, challenges or members
+/** Follow or unfollow a profile ({ id, name, created_by }). */
+export async function setFollow(p, on) {
+  const db = await client();
+  if (on) {
+    const { error } = await db.rpc('carver_follow', { profile: p.id, member_name: myProfile()?.name || defaultName() });
+    if (error) throw error;
+  } else {
+    const { error } = await db.from('carver_members').delete().eq('group_id', p.id).eq('user_id', account().id);
+    if (error) throw error;
+  }
+  await loadGroups();
+}
+/** Follow / Following, for a profile row or someone's profile. */
+function followButton(p, after) {
+  const on = myGroups().some((g) => g.id === p.id);
+  return h('button.follow-btn' + (on ? '.on' : ''), { onclick: async (ev) => {
+    ev.stopPropagation();
+    if (on && !(await confirmBox(`Unfollow ${p.name}?`, 'Their posts leave your feed.', { ok: 'Unfollow', danger: true }))) return;
+    ev.target.disabled = true;
+    try { await setFollow(p, !on); } catch { toast('Couldn’t do that. Are you online?'); }
+    after?.();
+  } }, on ? 'Following' : 'Follow');
+}
 
-/** The groups screen. tab: shown as the Social tab (no back button). sections(g, members, redraw): extra cards after This week. */
-export function groupsScreen({ tab = false, sections = null, only = null } = {}) {
+/** The Social feed: your posts and everyone you follow, newest first. Find people and your profile at the top. */
+export function groupsScreen({ tab = false } = {}) {
   const el = h('div.page');
   const body = h('div.scroll-body');
-  let feed = cachedFeed(), loading = true, latestAll = false;
-  if (only) selected = only;
+  let feed = cachedFeed(), loading = true;
 
   async function refresh() {
     loading = true;
-    try { await loadGroups(); feed = await loadFeed(); } catch { toast('Offline. Showing what Carver saved.'); }
+    try {
+      await loadGroups();
+      await ensureProfile().catch(() => {});   // before supabase/social6.sql there are no profiles yet
+      feed = await loadFeed();
+    } catch { toast('Offline. Showing what Carver saved.'); }
     loading = false;
     draw();
   }
-
-  /** Your groups as cards: tap one to open it. */
-  function listView(groups) {
-    const mon = ymd(weekStart());
-    return [
-      h('div.section-head', h('h2.section-title', 'Your groups'), h('span.section-count', groups.length)),
-      // The group with the newest post first, like a messages app
-      [...groups].sort((a, b) => {
-        const newest = (id) => feed.reduce((m, e) => (e.group_id === id && e.created_at > m ? e.created_at : m), '');
-        return newest(b.id).localeCompare(newest(a.id));
-      }).map((g) => {
-        const posts = tidyFeed(feed.filter((e) => e.group_id === g.id));
-        const members = groupMembers(g.id);
-        const week = feed.filter((e) => e.group_id === g.id && (e.kind === 'workout' || e.kind === 'cardio') && ymd(Date.parse(e.created_at)) >= mon).length;
-        const latest = posts[0];
-        return h('button.card.group-card', { onclick: () => push(() => groupsScreen({ sections, only: g.id })) },
-          h('div.group-card-top',
-            h('div', h('div.group-title', g.name), h('div.group-meta', `${members.length || 1} member${(members.length || 1) === 1 ? '' : 's'} · ${week} workout${week === 1 ? '' : 's'} this week`)),
-            h('span.card-go', '›')),
-          h('div.av-stack', (members.length ? members : [{ user_id: account().id, name: g.myName }]).slice(0, 8).map((m) => avatar(m.name, m.user_id))),
-          (() => {
-            const mine = feed.filter((e) => e.group_id === g.id);
-            const today = mine.filter((e) => ymd(Date.parse(e.created_at)) === ymd() && e.kind !== 'weekly').length;
-            const tally = new Map();
-            for (const e of mine) if ((e.kind === 'workout' || e.kind === 'cardio') && ymd(Date.parse(e.created_at)) >= mon) tally.set(e.user_id, { who: e.me ? 'You' : e.who, n: (tally.get(e.user_id)?.n || 0) + 1 });
-            const lead = [...tally.values()].sort((a, b) => b.n - a.n)[0];
-            const ch = mine.find((e) => e.kind === 'challenge' && e.data?.end >= ymd());
-            return h('div.group-card-stats',
-              h('span', h('b', today), ' today'),
-              lead ? h('span', 'Leading: ', h('b', lead.who), ` (${lead.n})`) : null,
-              ch ? h('span.gc-ch', icon('flag', 12), ch.data.title) : null);
-          })(),
-          latest ? h('div.group-card-last', h('b', latest.me ? 'You' : latest.who), ' ', describe(latest).text, h('span.muted', ` · ${ago(latest.created_at)}`)) : null);
-      }),
-      h('div.section-head', h('h2.section-title', 'Latest')),
-      // The 3 newest across your groups; See more shows the rest
-      feed.length ? h('section.card.list-card.feed-list', tidyFeed(feed).slice(0, latestAll ? 30 : 3).map((e) => eventRow(e, { showGroup: true, actions: { redraw: draw } }))) : h('div.feed-empty.card', loading ? 'Loading…' : 'Nothing yet.'),
-      !latestAll && tidyFeed(feed).length > 3 ? h('button.btn.dark.wide.latest-more', { onclick: () => { latestAll = true; draw(); } }, 'See more') : null,
-      h('div.btn-pair.groups-more', h('button.btn.dark', { onclick: () => createGroup().then((x) => x && refresh()) }, 'Make a group'), h('button.btn.dark', { onclick: () => joinGroup().then((x) => x && refresh()) }, 'Join with code')),
-    ];
-  }
+  // The same post can sit in an old group and on a profile: show it once
+  const posts = () => {
+    const seen = new Set();
+    return tidyFeed(feed).filter((e) => { const k = e.user_id + '|' + (e.ref || e.id); if (seen.has(k)) return false; seen.add(k); return true; });
+  };
 
   function draw() {
-    const groups = myGroups();
-    if (!only && account() && groups.length > 1) {
-      chatShown = false;
-      fill(body,
-        navBar({ title: tab ? 'Social' : 'Groups', back: !tab, backLabel: 'Home', large: true, wip: true, right: [tab ? goalsButton() : null, h('button.icon-btn.gold-text', { onclick: addMenu, 'aria-label': 'Make or join a group' }, icon('plus', 24))] }),
-        pushNudge(), listView(groups), h('div.bottom-space'));
-      return;
-    }
-    if (!groups.some((g) => g.id === selected)) selected = groups[0]?.id || null;
-    const g = groups.find((x) => x.id === selected);
-    const raw = feed.filter((e) => e.group_id === selected);
-    const members = g ? groupMembers(g.id) : [];
-    chatShown = false;
-
-    // Activity, by day
-    const days = [];
-    for (const e of tidyFeed(raw)) {
-      const label = dayHead(e.created_at);
-      if (days[days.length - 1]?.label !== label) days.push({ label, items: [] });
-      days[days.length - 1].items.push(e);
-    }
-    const row = (e) => eventRow(e, { time: 'clock', actions: { redraw: draw, remove: e.me && !e.merged ? () => deletePost(e).then((ok) => ok && refresh()) : null } });
-
+    const me = myProfile();
     fill(body,
-      account() && g ? null
-        : only ? navBar({ title: '', backLabel: tab ? 'Social' : 'Groups' })
-        : navBar({ title: tab ? 'Social' : 'Groups', back: !tab, backLabel: 'Home', large: true, wip: true, right: [tab ? goalsButton() : null, h('button.icon-btn.gold-text', { onclick: addMenu, 'aria-label': 'Make or join a group' }, icon('plus', 24))] }),
+      h('div.fd-head',
+        tab ? null : h('button.ch-back', { onclick: pop, 'aria-label': 'Back' }, icon('back', 22)),
+        h('h1.fd-title', 'Feed'),
+        account() ? h('button.icon-btn', { onclick: () => push(() => findPeople(refresh)), 'aria-label': 'Find people' }, icon('search', 22)) : null,
+        account() ? h('button.fd-me', { onclick: () => push(() => profilePage(refresh)), 'aria-label': 'Your profile' }, avatar(me?.name || defaultName(), account().id)) : null),
       !account()
-        ? h('button.card.empty-plan', { onclick: signInSheet }, h('div.empty-title', 'Sign in first'), h('div.empty-text', 'Groups need an account so friends can see your posts.'))
-        : !groups.length
-          ? h('div.empty-groups',
-            h('div.empty-title', 'Keep each other honest'),
-            h('div.empty-text', 'Make a group and share the invite code, or join a friend’s. They see your finished workouts and daily goals, plus a Monday summary. You choose what each group sees.'),
-            h('div.btn-pair', h('button.btn.gold', { onclick: () => createGroup().then((x) => { if (x) { selected = x.id; refresh(); } }) }, 'Make a group'), h('button.btn.dark', { onclick: () => joinGroup().then((x) => { if (x) { selected = x.id; refresh(); } }) }, 'Join with code')))
-          : groupSpace(g, raw, members, days, row),
-      h('div.bottom-space'),
-    );
-  }
-  /** Inside a group: a small header, the gym banner when someone's going, then Feed / Wins / Members. One + button does the rest. */
-  function groupSpace(g, raw, members, days, row) {
-    const me = account().id;
-    const people = members.length ? members : [{ user_id: me, name: g.myName }];
-    const today = ymd();
-    const activeToday = new Set(raw.filter((e) => ymd(Date.parse(e.created_at)) === today && e.kind !== 'weekly').map((e) => e.user_id));
-    const atGym = [...new Map(raw.filter((e) => (e.kind === 'started' || e.kind === 'gym') && Date.now() - Date.parse(e.created_at) < 3 * 36e5).map((e) => [e.user_id, e])).values()];
-    const extra = sections ? sections(g, members, draw) : null;
-    const winsPart = Array.isArray(extra) ? extra[0] : extra?.week;
-    const chPart = Array.isArray(extra) ? extra[1] : extra?.challenges;
-    const names = (list) => { const n = list.map((e) => (e.user_id === me ? 'You' : e.who)); return n.length <= 2 ? n.join(' and ') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`; };
-    const thisWeek = (uid) => raw.filter((e) => e.user_id === uid && (e.kind === 'workout' || e.kind === 'cardio') && ymd(Date.parse(e.created_at)) >= ymd(weekStart())).length;
-    const tabs = [['feed', 'Feed'], ['wins', 'Wins'], ['members', 'Members']];
-    if (!tabs.some(([v]) => v === gtab)) gtab = 'feed';
-    let content;
-    if (gtab === 'wins') content = [winsPart || weekBoard(g, raw, members), chPart || null];
-    else if (gtab === 'members') content = h('section.card.list-card.gs-members', people.map((m) => h('button.gs-member', { onclick: () => profileSheet(m.user_id, m.name) },
-      avatar(m.name, m.user_id),
-      h('span.gs-member-text', h('b', m.user_id === me ? `${m.name} (you)` : m.name), h('span', [m.joined_at ? `Joined ${fmtDate(Date.parse(m.joined_at), { month: 'short', year: 'numeric' })}` : null, `${thisWeek(m.user_id)} this week`].filter(Boolean).join(' · '))),
-      activeToday.has(m.user_id) ? h('span.gs-active', 'Active today') : h('span.card-go', '›'))));
-    else content = feedView(g, raw);
-    const shown = people.slice(0, 4);
-    const inChat = gtab === 'feed';
-    const back = !inChat ? () => { gtab = 'feed'; stick = true; draw(); } : only ? pop : null;
-    const settings = () => groupSettings(g, refresh, only ? null : addMenu, () => { gtab = 'wins'; draw(); });
-    return [
-      inChat ? h('div.fd-head',
-        only ? h('button.ch-back', { onclick: pop, 'aria-label': 'Back' }, icon('back', 22)) : null,
-        h('h1.fd-title', g.name),
-        h('button.fd-members', { onclick: () => { gtab = 'members'; draw(); } }, `${people.length} member${people.length === 1 ? '' : 's'}`),
-        h('button.icon-btn', { onclick: settings, 'aria-label': 'Group settings' }, icon('gear'))) : h('div.chat-head',
-        h('div.ch-row',
-          back ? h('button.ch-back', { onclick: back, 'aria-label': inChat ? 'Back' : 'Back to chat' }, icon('back', 22)) : null,
-          h('button.ch-title', { onclick: () => { gtab = 'members'; draw(); }, 'aria-label': 'Members' },
-            h('span.gs-stack', shown.map((m) => avatar(m.name, m.user_id))),
-            h('span.ch-text',
-              h('b', inChat ? g.name : gtab === 'wins' ? 'Wins' : 'Members'),
-              h('span', inChat ? `${people.length} member${people.length === 1 ? '' : 's'}${activeToday.size ? ` · ${activeToday.size} active today` : ''}` : g.name))),
-          h('button.icon-btn', { onclick: settings, 'aria-label': 'Group settings' }, icon('gear'))),
-      ),
-      atGym.length ? h('button.card.gs-live', { onclick: () => gymPing(g, refresh) },
-        h('span.gs-dot'), h('span.gs-live-text', h('b', names(atGym)), atGym.length === 1 && atGym[0].user_id !== me ? ' is' : ' are', ' heading to the gym'), h('span.gs-join', 'Join')) : null,
-      pushNudge(),
-      content,
-      h('button.gs-fab', { onclick: () => plusMenu(g), 'aria-label': 'Post, share or challenge' }, icon('plus', 26)),
-    ];
+        ? h('button.card.empty-plan', { onclick: signInSheet }, h('div.empty-title', 'Sign in first'), h('div.empty-text', 'Follow friends and see each other’s workouts.'))
+        : [pushNudge(), feedView()],
+      h('div.bottom-space'));
+    if (account()) body.append(h('button.gs-fab', { onclick: plusMenu, 'aria-label': 'Post or share' }, icon('plus', 26)));
   }
 
-  // ----- The group as a feed, newest first: one full-width post each, like Strava -----
-  const QUIET = new Set(['started', 'gym', 'habit', 'missed', 'protein', 'kcal']);   // small grey lines, not posts
-  function feedView(g, raw) {
-    const items = tidyFeed(raw);
-    if (!items.length) return h('div.feed-empty.card', loading ? 'Loading…' : 'Finish a workout and it shows up here, or tap + to write a post.');
+  const QUIET = new Set(['started', 'gym']);   // small grey lines, not posts
+  function feedView() {
+    const items = posts();
+    if (!items.length) {
+      if (loading) return h('div.feed-empty.card', 'Loading…');
+      return h('div.feed-start',
+        h('div.empty-title', following().length ? 'Nothing yet' : 'Follow your friends'),
+        h('div.empty-text', following().length ? 'When someone you follow finishes a workout, it shows up here.' : 'Their workouts show up here, and yours show up for them.'),
+        h('button.btn.gold', { onclick: () => push(() => findPeople(refresh)) }, icon('search', 16), 'Find people'));
+    }
     const actions = (e) => ({ redraw: draw, remove: e.me && !e.merged ? () => deletePost(e).then((ok) => ok && refresh()) : null });
     return h('div.fd', items.map((e) => {
       if (QUIET.has(e.kind)) { const x = describe(e); return h('div.fd-sys', h('b', e.me ? 'You' : e.who), ` ${x.text}${x.sub ? ` · ${x.sub}` : ''}`, h('span', ` · ${when(e.created_at)}`)); }
-      const body = e.kind === 'note'
+      const inner = e.kind === 'note'
         ? [h('div.wc-head', avatar(e.who, e.user_id), h('div.wc-who', h('b', e.me ? 'You' : e.who), h('span', when(e.created_at)))),
           h('div.fd-text', e.data?.text || ''),
           postActions(e, draw, actions(e).remove)]
         : eventRow(e, { time: 'day', actions: actions(e) });
-      return likeOnDoubleTap(h('section.fd-post' + (e.data?.prs?.length ? '.pr' : ''), { 'data-ev': e.id }, body), e);
+      return likeOnDoubleTap(h('section.fd-post' + (e.data?.prs?.length ? '.pr' : ''), { 'data-ev': e.id }, inner), e);
     }));
   }
-  /** Double-tap a message or a post to heart it (again to take it back). A single tap still does its own thing. */
-  function likeOnDoubleTap(el, e, onSingle = null) {
-    let last = 0, single = 0;
-    el.addEventListener('click', (ev) => {
+  /** Double-tap a post to heart it (again to take it back). */
+  function likeOnDoubleTap(node, e) {
+    let last = 0;
+    node.addEventListener('click', (ev) => {
       const inner = ev.target.closest('button, a, input, textarea');
-      if (inner && inner !== el) return;   // the post's own buttons (React, Remove…)
+      if (inner && inner !== node) return;
       const now = Date.now();
-      clearTimeout(single);
       if (now - last < 350) {
         last = 0;
-        const cur = feed.find((x) => x.id === e.id) || e;   // the copy on screen now, in case the chat refreshed between taps
+        const cur = feed.find((x) => x.id === e.id) || e;
         const adding = !(cur.reacts || []).some((r) => r.u === account()?.id && r.k === 'heart');
-        toggleReact(cur, 'heart', () => {
-          draw();
-          if (adding) body.querySelector(`[data-ev="${e.id}"]`)?.classList.add('liked');   // the heart pops on the redrawn message
-        });
+        toggleReact(cur, 'heart', () => { draw(); if (adding) body.querySelector(`[data-ev="${e.id}"]`)?.classList.add('liked'); });
         return;
       }
       last = now;
-      if (onSingle) single = setTimeout(onSingle, 320);
     });
-    return el;
+    return node;
   }
-  // New messages show up while the chat is open (checked every few seconds)
-  // The chat opens at the newest message and stays there as posts load, until you scroll up to read
-  let stick = true, timer = 0, chatShown = false;   // only a chat jumps to its newest message; the group list and other pages open at the top
-  const toBottom = () => { if (!chatShown) return; body.scrollTop = body.scrollHeight; setTimeout(() => { if (stick && chatShown) body.scrollTop = body.scrollHeight; }, 300); };   // again once photos have sized
-  body.addEventListener('scroll', () => { if (chatShown) stick = body.scrollHeight - body.scrollTop - body.clientHeight < 80; }, { passive: true });
-  // Every 8 s it only asks for messages newer than the newest one on screen (usually none, so almost nothing is downloaded).
-  // Once a minute it reloads the recent posts in full, to pick up reactions, deleted messages and new members' names.
-  let lastFull = 0;
+  /** The + button: write something or share a workout or photo. */
+  async function plusMenu() {
+    const p = await ensureProfile().catch(() => null);
+    if (!p) { toast('Social needs the latest server update (supabase/social6.sql).'); return; }
+    actionSheet('Post', [
+      { label: 'Write a post', onClick: () => writePost(p, refresh) },
+      { label: 'Share a workout', onClick: () => {
+        const recent = state.workouts.slice(0, 5);
+        if (!recent.length) { toast('Finish a workout first'); return; }
+        actionSheet('Share which workout?', recent.map((w) => ({ label: `${w.name} · ${fmtDate(w.start, { weekday: 'short', month: 'short', day: 'numeric' })}`, onClick: () => postWorkout(w).then(refresh) })));
+      } },
+      { label: 'Share a progress photo', onClick: async () => { const { photos } = await import('./photos.js'); const ph = photos()[0]; if (ph) sharePhoto(ph).then(refresh); else toast('Take a progress photo first (Physical Metrics)'); } },
+    ]);
+  }
+
+  // New posts show up while the feed is open: every 8 s only ones newer than the newest on screen,
+  // and once a minute everything recent again (hearts, comments, deletions, names).
+  let timer = 0, lastFull = 0;
   async function poll() {
-    if (!selected || !account() || gtab !== 'feed' || Date.now() - reactSaving < 4000) return;
-    const gid = selected;
-    const known = feed.filter((e) => e.group_id === gid && !String(e.id).startsWith('tmp'));
-    const newest = known.reduce((a, e) => (e.created_at > a ? e.created_at : a), '');
+    if (!account() || Date.now() - reactSaving < 4000) return;
+    const ids = myGroups().map((g) => g.id);
+    if (!ids.length) return;
+    const newest = feed.reduce((a, e) => (e.created_at > a ? e.created_at : a), '');
     if (newest && Date.now() - lastFull < 60000) {
       try {
         const db = await client();
-        const { data, error } = await db.from('carver_events').select('id, group_id, user_id, kind, data, created_at')
-          .eq('group_id', gid).gt('created_at', newest).order('created_at', { ascending: false }).limit(50);
-        if (error || !data?.length || selected !== gid) return;
-        const names = new Map(groupMembers(gid).map((m) => [m.user_id, m.name]));
+        const { data, error } = await db.from('carver_events').select('id, group_id, user_id, kind, ref, data, created_at')
+          .in('group_id', ids).gt('created_at', newest).order('created_at', { ascending: false }).limit(50);
+        if (error || !data?.length) return;
         const have = new Set(feed.map((e) => e.id));
-        const add = data.filter((e) => !have.has(e.id)).map((e) => ({ ...e, who: names.get(e.user_id) || 'Someone', me: e.user_id === account().id, reacts: [], comments: [] }));
+        const nameOf = (e) => groupMembers(e.group_id).find((m) => m.user_id === e.user_id)?.name;
+        const add = data.filter((e) => !have.has(e.id)).map((e) => ({ ...e, who: nameOf(e) || 'Someone', me: e.user_id === account().id, reacts: [], comments: [] }));
         if (!add.length) return;
-        if (add.some((e) => !names.has(e.user_id))) lastFull = 0;   // someone new: get their name on the next check
-        const sent = new Set(add.filter((e) => e.me).map((e) => e.data?.text));   // your own messages replace their "sending" copies
-        const near = body.scrollHeight - body.scrollTop - body.clientHeight < 120;
-        feed = [...add, ...feed.filter((e) => !(String(e.id).startsWith('tmp') && e.group_id === gid && sent.has(e.data?.text)))];
-        stick = near; draw();
-      } catch { /* offline: try again next time */ }
+        if (add.some((e) => !nameOf(e))) lastFull = 0;
+        feed = [...add, ...feed]; draw();
+      } catch { /* offline */ }
       return;
     }
     lastFull = Date.now();
     try {
-      const fresh = await loadFeed([selected]);
-      if (Date.now() - reactSaving < 4000) return;   // you reacted while this was loading: keep what's on screen
-      const before = feed.filter((e) => e.group_id === selected).map((e) => e.id + (e.reacts?.length || 0)).join();
-      const after = fresh.map((e) => e.id + (e.reacts?.length || 0)).join();
-      if (before !== after) {
-        const near = body.scrollHeight - body.scrollTop - body.clientHeight < 120;
-        feed = [...feed.filter((e) => e.group_id !== selected), ...fresh];
-        stick = near; draw();
-      }
-    } catch { /* offline: try again next time */ }
-  }
-  /** The + button: everything you can share with the group. */
-  function plusMenu(g) {
-    actionSheet(g.name, [
-      { label: 'Write a post', onClick: () => writePost(g, refresh) },
-      { label: 'Heading to the gym', onClick: () => gymPing(g, refresh) },
-      { label: 'Share a workout', onClick: () => {
-        const recent = state.workouts.slice(0, 5);
-        if (!recent.length) { toast('Finish a workout first'); return; }
-        actionSheet(`Share to ${g.name}`, recent.map((w) => ({ label: `${w.name} · ${fmtDate(w.start, { weekday: 'short', month: 'short', day: 'numeric' })}`, onClick: () => postWorkout(w, g).then(refresh) })));
-      } },
-      { label: 'Share a progress photo', onClick: async () => { const { photos } = await import('./photos.js'); const p = photos()[0]; if (p) sharePhoto(p); else toast('Take a progress photo first (Physical Metrics)'); } },
-      { label: 'Start a challenge', onClick: () => challengeMenu(g) },
-    ]);
-  }
-  /** Challenge the group: a popular workout (with a leaderboard) or a goal like 12 workouts in 30 days. */
-  async function challengeMenu(g) {
-    const { CHALLENGES } = await import('./coach.js');
-    actionSheet(`Challenge ${g.name}`, [
-      ...CHALLENGES.map((c) => ({ label: `${c.name} · ${c.line}`, onClick: async () => {
-        try {
-          const db = await client();
-          const { error } = await db.from('carver_events').insert({ group_id: g.id, kind: 'challenge', ref: 'c:' + c.id + ':' + Date.now(), data: { title: c.name, wod: c.id, score: null, start: ymd(), end: addDays(ymd(), 6) } });
-          if (error) throw error;
-          toast(`${c.name} challenge posted`); gtab = 'wins'; refresh();
-        } catch { toast('Couldn’t post it. Are you online?'); }
-      } })),
-      { label: 'A goal: workouts, daily goals…', onClick: () => { gtab = 'wins'; draw(); toast('Tap + New under Challenges'); } },
-    ]);
+      const fresh = await loadFeed();
+      if (Date.now() - reactSaving < 4000) return;
+      const sig = (list) => list.map((e) => e.id + (e.reacts?.length || 0) + '.' + (e.comments?.length || 0)).join();
+      if (sig(fresh) !== sig(feed)) { feed = fresh; draw(); }
+    } catch { /* offline */ }
   }
 
-  function addMenu() {
-    if (!account()) { signInSheet(); return; }
-    actionSheet('Groups', [
-      { label: 'Make a group', onClick: () => createGroup().then((x) => { if (x) { selected = x.id; refresh(); } }) },
-      { label: 'Join with an invite code', onClick: () => joinGroup().then((x) => { if (x) { selected = x.id; refresh(); } }) },
-    ]);
-  }
   draw();
   if (account()) refresh();
   body.addEventListener('click', (e) => {
-    const a = e.target.closest('.av[data-uid]');
+    const a = e.target.closest('.wc-head .av[data-uid], .feed-row > .av[data-uid], .pf-faces .av[data-uid]');
     if (!a || !a.dataset.uid || !account()) return;
     e.stopPropagation();
     profileSheet(a.dataset.uid, a.dataset.name);
   }, true);
-  swipe(body, {
-    left: () => { const gs = myGroups(), i = gs.findIndex((x) => x.id === selected); if (!gs[i + 1]) return false; selected = gs[i + 1].id; draw(); },
-    right: () => { const gs = myGroups(), i = gs.findIndex((x) => x.id === selected); if (i < 1) return false; selected = gs[i - 1].id; draw(); },
-  });
   el.append(body);
   return {
     el, refresh: draw,
-    onShow() { if (chatShown) { stick = true; requestAnimationFrame(toBottom); } lastFull = 0; clearInterval(timer); timer = setInterval(() => { if (document.visibilityState === 'visible') poll(); }, 8000); },
+    onShow() { lastFull = 0; clearInterval(timer); timer = setInterval(() => { if (document.visibilityState === 'visible') poll(); }, 8000); },
     onHide() { clearInterval(timer); },
   };
+}
+
+/** Your profile: name, username, bio, who you follow and who follows you. */
+function profilePage(after) {
+  const el = h('div.page');
+  const body = h('div.scroll-body');
+  const person = (uid, name, handle, right) => h('div.me-row', avatar(name, uid), h('div.me-row-text', h('b', name), handle ? h('span', '@' + handle) : null), right);
+  const draw = () => {
+    const p = myProfile();
+    const mine = following();
+    const fans = p ? groupMembers(p.id).filter((m) => m.user_id !== account()?.id) : [];
+    fill(body,
+      navBar({ title: 'Profile', backLabel: 'Feed', right: [p ? h('button.link.strong', { onclick: () => editProfile(draw) }, 'Edit') : null] }),
+      !p ? h('div.feed-empty.card', 'Your profile needs the latest server update (supabase/social6.sql).') : [
+        h('div.me-top',
+          avatar(p.name, account().id),
+          h('div.me-name', p.name),
+          p.handle ? h('div.me-handle', '@' + p.handle) : h('button.link', { onclick: () => editProfile(draw) }, 'Pick a username so friends can find you'),
+          p.bio ? h('p.me-bio', p.bio) : null,
+          h('div.me-counts', h('div', h('b', mine.length), h('span', 'Following')), h('div', h('b', fans.length), h('span', 'Followers')))),
+        h('button.btn.gold.wide', { onclick: () => push(() => findPeople(() => { draw(); after?.(); })) }, icon('search', 16), 'Find people'),
+        h('div.section-head', h('h2.section-title', 'Following', h('span.section-count', mine.length))),
+        mine.length ? h('section.card.list-card', mine.map((g) => person(g.createdBy, g.name, g.handle, followButton({ id: g.id, name: g.name }, () => { draw(); after?.(); }))))
+          : h('div.empty-small', 'Nobody yet. Find your friends by name or username.'),
+        h('div.section-head', h('h2.section-title', 'Followers', h('span.section-count', fans.length))),
+        fans.length ? h('section.card.list-card', fans.map((m) => person(m.user_id, m.name, null, null)))
+          : h('div.empty-small', 'When someone follows you, they show up here.'),
+      ],
+      h('div.bottom-space'));
+  };
+  draw();
+  return { el: (el.append(body), el), refresh: draw };
+}
+
+/** Change your name, username and bio. */
+function editProfile(after) {
+  const p = myProfile();
+  if (!p) return;
+  const name = h('input', { value: p.name, maxlength: 30, placeholder: 'Name', 'aria-label': 'Name' });
+  const handle = h('input', { value: p.handle || '', maxlength: 20, placeholder: 'username', autocapitalize: 'none', autocorrect: 'off', spellcheck: false, 'aria-label': 'Username',
+    oninput: (ev) => { ev.target.value = ev.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, ''); } });
+  const bio = h('textarea', { maxlength: 160, rows: 3, placeholder: 'A line about you: what you train for, your gym…', 'aria-label': 'Bio' }, p.bio || '');
+  const s = sheet(h('div.form',
+    h('div.sheet-head', h('button.link', { onclick: () => s.close() }, 'Cancel'), h('div.sheet-title', 'Edit profile'), h('button.link.strong', { onclick: save }, 'Save')),
+    h('div.sum-fields.me-fields', name, h('label.me-at', h('span', '@'), handle), bio),
+    h('p.fine', 'People find you by your name or username. Anyone who follows you sees your posts.')));
+  async function save() {
+    const n = name.value.trim(), u = handle.value.trim() || null, b = bio.value.trim() || null;
+    if (!n) { toast('Add your name'); return; }
+    if (u && !/^[a-z0-9_.]{3,20}$/.test(u)) { toast('Usernames are 3 to 20 letters, numbers, dots or underscores'); return; }
+    try {
+      const db = await client();
+      const { error } = await db.from('carver_groups').update({ name: n, handle: u, bio: b }).eq('id', p.id);
+      if (error) throw error;
+      await db.from('carver_members').update({ name: n }).eq('user_id', account().id);   // your name on everything you've posted
+      commit((st) => { st.profile.name = n; });
+      await loadGroups();
+      s.close(); toast('Saved'); after?.();
+    } catch (e) { toast(/duplicate|23505|unique/i.test(`${e?.code} ${e?.message}`) ? 'That username is taken' : 'Couldn’t save. Are you online?'); }
+  }
+}
+
+/** Search people by name or username and follow them. */
+function findPeople(after) {
+  const el = h('div.page');
+  const body = h('div.scroll-body');
+  const list = h('div');
+  const input = h('input.field.find-in', { type: 'search', placeholder: 'Name or username', autocapitalize: 'none', autocorrect: 'off', enterkeyhint: 'search', 'aria-label': 'Search people' });
+  let t = 0, last = [];
+  const drawList = () => fill(list, last.length
+    ? h('section.card.list-card', last.map((p) => h('div.me-row', avatar(p.name, p.created_by), h('div.me-row-text', h('b', p.name), p.handle ? h('span', '@' + p.handle) : null),
+      followButton(p, () => { drawList(); after?.(); }))))
+    : h('div.empty-small', input.value.trim().length < 2 ? 'Search by name or username.' : 'Nobody found. Check the spelling, or ask them for their username.'));
+  async function search() {
+    const q = input.value.trim().replace(/^@/, '').replace(/[%,()*\\]/g, '');
+    if (q.length < 2) { last = []; drawList(); return; }
+    try {
+      const db = await client();
+      const { data, error } = await db.from('carver_groups').select('id, name, handle, bio, created_by').eq('personal', true)
+        .or(`handle.ilike.%${q}%,name.ilike.%${q}%`).neq('created_by', account().id).limit(25);
+      if (error) throw error;
+      if (input.value.trim().replace(/^@/, '').replace(/[%,()*\\]/g, '') === q) { last = data || []; drawList(); }
+    } catch { fill(list, h('div.empty-small', 'Couldn’t search. Are you online?')); }
+  }
+  input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(search, 300); });
+  fill(body, navBar({ title: 'Find people', backLabel: 'Back' }), input, list, h('div.bottom-space'));
+  drawList();
+  setTimeout(() => input.focus(), 350);
+  el.append(body);
+  return { el };
 }
 
 /**
@@ -1119,10 +1107,18 @@ export function groupsScreen({ tab = false, sections = null, only = null } = {})
  */
 export async function profileSheet(uid, name) {
   const body = h('div.prof-body', h('p.fine.center', 'Loading…'));
+  const followBox = h('div.prof-follow');
   const s = sheet(h('div.form.prof-sheet',
     h('div.sheet-head', h('span'), h('div.sheet-title', ''), h('button.link.strong', { onclick: () => s.close() }, 'Done')),
     h('div.prof-head', avatar(name, uid), h('div.prof-name', uid === account()?.id ? `${name} (you)` : name)),
+    followBox,
     body));
+  if (account() && uid !== account().id) client().then((db) => db.from('carver_groups').select('id, name, handle, bio, created_by').eq('personal', true).eq('created_by', uid).maybeSingle())
+    .then(({ data }) => {
+      if (!data) return;
+      const draw = () => fill(followBox, data.handle ? h('div.prof-handle', '@' + data.handle) : null, data.bio ? h('p.prof-bio', data.bio) : null, followButton(data, draw));
+      draw();
+    }).catch(() => {});
   try {
     const db = await client();
     const ids = myGroups().map((g) => g.id);

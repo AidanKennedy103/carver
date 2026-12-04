@@ -320,7 +320,7 @@ export function workoutDetail(w) {
           { label: 'Repeat this workout', onClick: () => { pop(); repeatWorkout(w); } },
           { label: 'Save as a plan', onClick: () => saveAsPlan(w) },
           { label: 'Share', onClick: () => shareWorkout(w) },
-          { label: 'Post to a group', onClick: () => import('./groups.js').then((m) => m.postWorkout(w)) },
+          { label: 'Post it', onClick: () => import('./groups.js').then((m) => m.postWorkout(w)) },
           { label: 'Rename', onClick: async () => { const n = await promptBox('Rename workout', w.name); if (n) { commit((s) => { const x = s.workouts.find((y) => y.id === w.id); if (x) x.name = n; }); pop(); } } },
           ...(typeOf(w.type) ? [] : wtypes().map((t) => ({ label: `${(w.tags || []).includes(t.id) ? '✓ ' : ''}Also counts as ${t.name}`, onClick: () => {
             const on = (w.tags || []).includes(t.id);

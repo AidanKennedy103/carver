@@ -49,24 +49,7 @@ function score(rows, userId, m, from, to) {
 
 /** The Social tab (or, with the tab off, the Groups screen from Home). */
 export function socialPage({ tab = true } = {}) {
-  let period = 'week', board = 'workouts';
-  return groupsScreen({
-    tab,
-    sections: (g, members, redraw) => {
-      const h0 = hist.get(g.id);
-      if (!h0 || Date.now() - h0.at > 60000) {
-        hist.set(g.id, { at: Date.now(), rows: h0?.rows || [] });   // don't ask twice while loading
-        loadHistory(g.id).then(redraw).catch(() => {});
-      }
-      const rows = hist.get(g.id).rows;
-      const people = members.length ? members : [{ user_id: account()?.id, name: g.myName }];
-      void period; void board;
-      return {
-        week: winsCard(rows, people),
-        challenges: challenges(g, rows, people, redraw),
-      };
-    },
-  });
+  return groupsScreen({ tab });
 }
 
 /**

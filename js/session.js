@@ -547,7 +547,7 @@ export function showSummary(w, prs, changes = []) {
             toast(n ? `Posted to ${n === 1 ? to[0].name : `${n} groups`}` : 'Already posted');
             s.close();
           } catch { ev.currentTarget.disabled = false; toast('Couldn’t post. Are you online?'); }
-        } }, 'Post', h('span.sum-to', to.length === 1 ? to[0].name : `${to.length} groups`)),
+        } }, 'Post', h('span.sum-to', 'your followers')),
         h('button.link.sum-private', { onclick: () => done('private') }, 'Keep it private')]
       : h('button.btn.gold.wide', { onclick: () => done() }, 'Done'));
   };

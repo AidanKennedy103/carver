@@ -2932,3 +2932,34 @@ body { letter-spacing: 0; }
 .build-text b { font-size: 15px; }
 .build-text span { font-size: 13px; color: var(--muted); }
 button.stat.time { font: inherit; color: inherit; text-align: inherit; background: none; border: 0; }
+
+/* Social: the feed header's profile button, your profile, find people */
+.fd-me { padding: 0; margin-left: 4px; }
+.fd-me .av { width: 34px; height: 34px; font-size: 14px; }
+.feed-start { text-align: center; padding: 40px 12px; display: grid; justify-items: center; gap: 8px; }
+.feed-start .btn { margin-top: 8px; display: inline-flex; align-items: center; gap: 8px; padding: 0 22px; }
+.me-top { display: grid; justify-items: center; text-align: center; gap: 4px; padding: 8px 0 18px; }
+.me-top > .av { width: 84px; height: 84px; font-size: 34px; margin-bottom: 6px; }
+.me-name { font-size: 24px; font-weight: 800; }
+.me-handle { color: var(--muted); font-weight: 600; }
+.me-bio { margin: 6px 0 0; max-width: 300px; color: var(--text-2); line-height: 1.4; }
+.me-counts { display: flex; gap: 28px; margin-top: 12px; }
+.me-counts div { display: grid; justify-items: center; }
+.me-counts b { font-size: 18px; } .me-counts span { font-size: 12px; color: var(--muted); }
+.me-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; }
+.me-row + .me-row { border-top: .5px solid var(--line); }
+.me-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.me-row-text b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.me-row-text span { font-size: 13px; color: var(--muted); }
+.follow-btn { flex: none; height: 32px; padding: 0 16px; border-radius: 16px; background: var(--gold); color: var(--on-gold); font-weight: 700; font-size: 14px; }
+.follow-btn.on { background: var(--surface-2); color: var(--text-2); }
+.prof-follow { display: grid; justify-items: center; gap: 6px; margin: -4px 0 12px; text-align: center; }
+.prof-handle { color: var(--muted); font-weight: 600; }
+.prof-bio { margin: 0; color: var(--text-2); }
+.prof-follow .follow-btn { height: 38px; padding: 0 28px; margin-top: 4px; }
+.me-fields { margin-top: 6px; }
+.me-at { display: flex; align-items: center; border-bottom: .5px solid var(--line); padding-left: 14px; }
+.me-at span { color: var(--muted); font-weight: 700; }
+.me-at input { padding-left: 2px !important; }
+.find-in { margin: 4px 0 14px; }
+.me-at input { border-bottom: 0 !important; }
