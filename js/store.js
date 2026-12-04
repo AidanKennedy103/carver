@@ -201,12 +201,17 @@ export const HOME_SECTIONS = [
   { id: 'groups', name: 'Groups', sub: 'Your friends’ latest posts' },
   { id: 'profile', name: 'Profile & stats', sub: 'Streak, totals and recent records' },
 ];
-export const HOME_DEFAULT = ['rings', 'restday', 'daily', 'progress', 'strength', 'calendar', 'today', 'nudges', 'groups', 'profile'];
+export const HOME_DEFAULT = ['rings', 'daily', 'progress', 'strength', 'macros', 'calendar'];
+// The old, busier default. A Home that is just that list (or setup's trimmed copy of it, same order,
+// nothing added) was never arranged by hand, so it moves to the new default.
+const OLD_DEFAULT = ['rings', 'restday', 'daily', 'progress', 'strength', 'calendar', 'today', 'nudges', 'groups', 'profile'];
+const isOldDefault = (list) => list.length > 2 && list.every((id, i) => OLD_DEFAULT.includes(id) && (i === 0 || OLD_DEFAULT.indexOf(id) > OLD_DEFAULT.indexOf(list[i - 1])));
 /** The Home sections you've picked, in order. */
 export function homeSections() {
   const known = new Set(HOME_SECTIONS.map((x) => x.id));
   const mine = new Set((state.settings.widgets || []).map((w) => 'w:' + w.id));   // your own widgets
-  return (state.settings.home || HOME_DEFAULT).filter((id) => known.has(id) || mine.has(id));
+  const saved = state.settings.home && !isOldDefault(state.settings.home) ? state.settings.home : null;
+  return (saved || HOME_DEFAULT).filter((id) => known.has(id) || mine.has(id));
 }
 
 /** Tabs you can hide in Settings (Home always shows). */
