@@ -8,7 +8,7 @@
 // Each person picks what they share with each group.
 
 import { h, fill, icon, push, pop, navBar, sheet, toast, actionSheet, confirmBox, promptBox, fmtDate, fmtNum, fmtDurationWords, swipe } from './ui.js';
-import { state, commit, ymd, addDays, dayTotals, weekStart, workoutStats, exercise, toDisplay, unit, DAY_SHORT, kcalHit, foodAim, tabOn, gymWorkouts, e1rm, e1rmHistory } from './store.js';
+import { state, commit, ymd, addDays, dayTotals, weekStart, workoutStats, exercise, toDisplay, unit, DAY_SHORT, kcalHit, foodAim, tabOn, gymWorkouts, e1rm, e1rmHistory, splitPlans } from './store.js';
 import { client, enabled, account } from './cloud.js';
 import { signInSheet } from './account.js';
 import { activityType } from './fitness.js';
@@ -1240,6 +1240,7 @@ function requestsBox(requests, after) {
 function profileCard(card, me, edit) {
   const out = [];
   if (card?.prs?.length) out.push(prsBox(card.prs));
+  if (card?.split?.days?.length) out.push(splitBox(card.split));
   if (!out.length) return me ? h('button.card.me-empty', { onclick: edit },
     h('b', 'Your profile shows nothing else yet'),
     h('span', 'Add your PRs or your split in Edit profile. People only see workouts you post.')) : null;
@@ -1271,7 +1272,55 @@ function buildCard() {
     return { n: exercise(id).name, kg: Math.round(kg * 10) / 10, ...(r ? { rank: { p: r.p, g: r.g, z: r.z } } : {}) };
   }).filter(Boolean);
   if (prs.length) out.prs = prs;
+  if (c.split) {
+    const days = splitPlans().filter((pl) => pl.exercises?.length).slice(0, 10).map((pl) => ({
+      n: pl.name || 'Workout',
+      ex: pl.exercises.slice(0, 15).map((pe) => {
+        const sets = pe.sets || [], reps = [...new Set(sets.map((x) => x.reps).filter(Boolean))];
+        const kg = Math.max(0, ...sets.map((x) => x.weight || 0));
+        return { n: exercise(pe.exId).name, s: sets.length, r: reps.length === 1 ? reps[0] : null, ...(c.wt && kg ? { kg } : {}) };
+      }),
+    }));
+    if (days.length) out.split = { days };
+  }
   return out;
+}
+
+/** Show your split (your Workout tab plans) on your profile, with or without the weights. */
+function splitPicker(after) {
+  const c = cardPrefs();
+  let on = !!c.split, wt = !!c.wt;
+  const plans = splitPlans().filter((pl) => pl.exercises?.length);
+  const box = h('div');
+  const sw = (x) => h('span.switch' + (x ? '.on' : ''), h('i'));
+  const draw = () => fill(box,
+    !plans.length ? h('div.empty-small', 'Set up your split in the Workout tab first. Its days show here.') : [
+      h('div.group',
+        h('button.group-row', { onclick: () => { on = !on; draw(); } }, h('span.tab-pick-text', h('span', 'Show my split'), h('span.tab-pick-sub', plans.map((pl) => pl.name).join(', '))), sw(on)),
+        on ? h('button.group-row', { onclick: () => { wt = !wt; draw(); } }, h('span.tab-pick-text', h('span', 'Show the weights'), h('span.tab-pick-sub', wt ? 'People see how much you lift' : 'Just the exercises, sets and reps')), sw(wt)) : null),
+    ]);
+  draw();
+  const s = sheet(h('div.form',
+    h('div.sheet-head', h('button.link', { onclick: () => s.close() }, 'Cancel'), h('div.sheet-title', 'My split'), h('button.link.strong', { onclick: save }, 'Save')),
+    h('p.fine', 'Your workout days from the Workout tab. Changes there show up on your profile.'),
+    box));
+  async function save() {
+    setCardPrefs({ split: on, wt });
+    s.close();
+    try { if (!(await syncCard(true))) throw 0; toast('Saved'); } catch { toast('Saved here. It reaches your profile next time you’re online.'); }
+    after?.();
+  }
+}
+
+/** Someone's split: each day and its exercises. */
+function splitBox(split) {
+  return [
+    h('div.section-head', h('h2.section-title', 'My split')),
+    h('section.card.me-split', split.days.map((d) => h('div.me-day',
+      h('b.me-day-name', d.n),
+      d.ex.map((x) => h('div.me-day-ex', h('span', x.n),
+        h('span.me-day-sets', [x.s ? (x.r ? `${x.s} × ${x.r}` : `${x.s} set${x.s === 1 ? '' : 's'}`) : null, x.kg ? `${fmtNum(Math.round(+toDisplay(x.kg)))} ${unit()}` : null].filter(Boolean).join(' · '))))))),
+  ];
 }
 /** Send your card to the server if it changed (new PRs, new choices). */
 export async function syncCard(force = false) {
@@ -1421,7 +1470,9 @@ function editProfile(after) {
     const names = (c.prs || []).map((id) => exercise(id).name);
     fill(shows,
       h('button.group-row', { onclick: () => prPicker(() => { drawShows(); after?.(); }) },
-        h('span.tab-pick-text', h('span', 'PRs'), h('span.tab-pick-sub', names.length ? names.join(', ') : 'Off')), h('span.row-val', '›')));
+        h('span.tab-pick-text', h('span', 'PRs'), h('span.tab-pick-sub', names.length ? names.join(', ') : 'Off')), h('span.row-val', '›')),
+      h('button.group-row', { onclick: () => splitPicker(() => { drawShows(); after?.(); }) },
+        h('span.tab-pick-text', h('span', 'My split'), h('span.tab-pick-sub', c.split ? (c.wt ? 'On, with weights' : 'On, no weights') : 'Off')), h('span.row-val', '›')));
   }
   drawShows();
   async function save() {

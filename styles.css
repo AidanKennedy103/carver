@@ -3002,3 +3002,9 @@ button.stat.time { font: inherit; color: inherit; text-align: inherit; backgroun
 .me-pr .tab-pick-text { flex: 1; }
 .me-pr-kg { font-size: 18px; font-weight: 800; white-space: nowrap; }
 .me-rank-ask { margin-top: 10px; }
+.me-split { padding: 4px 14px; }
+.me-day { padding: 12px 0; }
+.me-day + .me-day { border-top: .5px solid var(--line); }
+.me-day-name { display: block; font-size: 15px; margin-bottom: 6px; }
+.me-day-ex { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; padding: 3px 0; color: var(--text-2); }
+.me-day-sets { color: var(--muted); white-space: nowrap; }
