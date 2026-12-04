@@ -1135,7 +1135,7 @@ function personPage(uid, name = '', after) {
   const el = h('div.page');
   const body = h('div.scroll-body');
   const me = uid === account()?.id;
-  let p = me ? myProfile() : null, counts = null, rel = me ? 'me' : 'none', card = null, requests = [], state_ = 'loading';
+  let p = me ? myProfile() : null, counts = null, rel = me ? 'me' : 'none', card = null, requests = [], state_ = 'loading', needsUpdate = false;
   const canSee = () => me || rel === 'following' || (p && !p.private);
 
   async function load() {
@@ -1150,6 +1150,7 @@ function personPage(uid, name = '', after) {
         me && p.private ? db.from('carver_follow_requests').select('user_id, name, created_at').eq('profile', p.id).order('created_at') : null,
       ]);
       counts = c?.data?.[0] || null; card = k?.data?.card || null; requests = rq?.data || [];
+      needsUpdate = !!k?.error && /PGRST205|42P01|carver_profile_cards/.test(`${k.error.code} ${k.error.message}`);
       state_ = 'ok';
     } catch { state_ = 'error'; }
     draw();
@@ -1210,6 +1211,7 @@ function personPage(uid, name = '', after) {
         !canSee() ? h('div.me-private',
           icon('lock', 26), h('b', 'This profile is private'),
           h('span', rel === 'requested' ? 'You’ve asked to follow. You’ll see their workouts once they accept.' : 'Follow them to see their workouts, PRs and split.'))
+        : me && needsUpdate ? h('div.feed-empty.card', 'Your PRs and split will show here once the server has its latest update (supabase/social8.sql).')
         : profileCard(card, me, () => editProfile(reload)),
       ],
       h('div.bottom-space'));
@@ -1311,7 +1313,7 @@ function splitPicker(after) {
   async function save() {
     setCardPrefs({ split: on, wt });
     s.close();
-    try { if (!(await syncCard(true))) throw 0; toast('Saved'); } catch { toast('Saved here. It reaches your profile next time you’re online.'); }
+    await cardSaved();
     after?.();
   }
 }
@@ -1334,8 +1336,14 @@ export async function syncCard(force = false) {
   if (!force && cache('carver.cardSent') === key) return true;
   const db = await client();
   const { error } = await db.from('carver_profile_cards').upsert({ profile: p.id, card, updated_at: new Date().toISOString() });
+  if (error && /PGRST205|42P01|carver_profile_cards/.test(`${error.code} ${error.message}`)) throw new Error('update');
   if (!error) cache('carver.cardSent', key);
   return !error;
+}
+/** After picking what your profile shows: say whether it reached the server. */
+async function cardSaved() {
+  try { toast((await syncCard(true)) ? 'Saved' : 'Saved here. It reaches your profile next time you’re online.'); }
+  catch (e) { toast(e?.message === 'update' ? 'Saved here. Your profile needs the latest server update (supabase/social8.sql) to show it.' : 'Saved here. It reaches your profile next time you’re online.'); }
 }
 
 /** Pick which lifts show on your profile, and whether to show where you rank. */
@@ -1374,7 +1382,7 @@ function prPicker(after) {
   async function save() {
     setCardPrefs({ prs: lifts.filter((id) => picked.has(id)), rank });
     s.close();
-    try { if (!(await syncCard(true))) throw 0; toast('Saved'); } catch { toast('Saved here. It reaches your profile next time you’re online.'); }
+    await cardSaved();
     after?.();
   }
 }
