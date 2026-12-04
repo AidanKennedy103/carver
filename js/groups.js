@@ -753,6 +753,20 @@ export function statue(mus = {}, pose = 'stance') {
     hit.map(([k, lv], i) => h('i.st-m.lv' + lv, { style: { WebkitMaskImage: `url(${dir}${k}.png)`, maskImage: `url(${dir}${k}.png)`, animationDelay: `${150 + i * 110}ms` } })));
 }
 
+/**
+ * The statue as a fatigue map: every muscle light gold, recovering ones light red, fatigued ones red.
+ * levels: { Chest: 'hi' | 'mid', … } by muscle group name; anything not listed is fresh.
+ */
+export function fatigueStatue(levels = {}) {
+  const lv = {};
+  const rank = { hi: 2, mid: 1 };
+  for (const [m, l] of Object.entries(levels)) { const k = STATUE[m]; if (k && (rank[l] || 0) > (rank[lv[k]] || 0)) lv[k] = l; }
+  const dir = poseDir('stance');
+  return h('div.statue.fatigue', { role: 'img', style: { aspectRatio: '978 / 747' }, 'aria-label': 'Muscle fatigue map' },
+    h('img', { src: dir + 'base.png', alt: '', draggable: 'false' }),
+    Object.keys(STATUE_NAME).map((k) => h('i.st-m.fg-' + (lv[k] || 'fresh'), { style: { WebkitMaskImage: `url(${dir}${k}.png)`, maskImage: `url(${dir}${k}.png)` } })));
+}
+
 /** A PR on a bell curve of lifters the same sex and age: everyone it beats is shaded gold. */
 function rankCard(r) {
   const W = 300, B = 50, z0 = Math.max(-2.9, Math.min(2.9, r.z || 0));

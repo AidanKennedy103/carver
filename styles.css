@@ -3027,3 +3027,18 @@ button.stat.time { font: inherit; color: inherit; text-align: inherit; backgroun
 .me-day-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 .me-day-head .me-day-name { flex: 1; margin: 0; }
 .me-day-save { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 12px; border-radius: 14px; background: var(--surface-2); color: var(--gold); font-weight: 700; font-size: 13px; }
+
+/* Recovery: the statue as a fatigue map */
+.fatigue-card { display: grid; justify-items: center; gap: 10px; width: 100%; padding: 14px 14px 12px; text-align: left; }
+.statue.fatigue { width: 100%; max-width: 280px; }
+.statue.fatigue .st-m { animation: none; }
+.st-m.fg-fresh, .fg-legend i.fg-fresh, .fg-row i.fg-fresh { background: #ead7a4; }
+.st-m.fg-mid, .fg-legend i.fg-mid, .fg-row i.fg-mid { background: #f09a92; }
+.st-m.fg-hi, .fg-legend i.fg-hi, .fg-row i.fg-hi { background: #e0443e; }
+.st-m.fg-fresh { opacity: .75; }
+.fg-legend { display: flex; gap: 16px; font-size: 12px; color: var(--muted); font-weight: 600; }
+.fg-legend span, .fg-row { display: inline-flex; align-items: center; gap: 6px; }
+.fg-legend i, .fg-row i { width: 10px; height: 10px; border-radius: 5px; display: inline-block; }
+.fg-foot { display: flex; justify-content: space-between; align-items: center; width: 100%; padding-top: 10px; border-top: .5px solid var(--line); font-size: 13px; color: var(--text-2); }
+.fg-more { display: inline-flex; align-items: center; gap: 2px; color: var(--gold); font-weight: 600; }
+.fg-more svg { transform: rotate(180deg); }

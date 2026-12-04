@@ -6,7 +6,8 @@
 // Stored in state.recovery = { 'YYYY-MM-DD': { sleep (hours), quality, sore, energy (1–5) } }.
 // Sleep belongs to the morning you woke up.
 
-import { h, fill, sheet, toast, navBar, fmtDate } from './ui.js';
+import { h, fill, sheet, toast, navBar, fmtDate, push, icon } from './ui.js';
+import { fatigueStatue } from './groups.js';
 import { state, commit, ymd, addDays } from './store.js';
 import { barChart, COLORS } from './charts.js';
 import { tally, MUSCLE_ORDER } from './volume.js';
@@ -83,6 +84,26 @@ export function readiness(k = ymd()) {
 }
 
 /** Muscles trained in the last 72 hours, freshest last. */
+/** The full training load: sets, load against usual, and each muscle's last hard session. */
+function loadScreen() {
+  const el = h('div.page');
+  const { recent, usual, sets, cardioMins } = load();
+  const rec = recovering();
+  el.append(h('div.scroll-body',
+    navBar({ title: 'Training load', backLabel: 'Recovery' }),
+    h('section.card.list-card',
+      h('div.group-row', h('span', 'Last 2 days'), h('span.row-val', `${sets} sets${cardioMins ? ` + ${cardioMins} min cardio` : ''}`)),
+      h('div.group-row', h('span', 'Load'), h('span.row-val' + (usual > 3 && recent > usual * 1.6 ? '.red-text' : ''), `${recent}${usual ? ` · usual ${Math.round(usual)}` : ''}`))),
+    h('div.section-head', h('h2.section-title', 'By muscle')),
+    h('section.card.list-card',
+      rec.length ? rec.map((x) => h('div.group-row', h('span.fg-row', h('i.fg-' + (x.hrs < 24 ? 'hi' : x.hrs < 48 ? 'mid' : 'fresh')), x.m),
+        h('span.row-val', x.hrs < 48 ? `recovering · ${x.hrs < 24 ? `${x.hrs} h` : `${Math.round(x.hrs / 24)} day`} ago` : `mostly fresh · ${Math.round(x.hrs / 24)} days ago`)))
+        : h('div.group-row', h('span', 'No muscles trained in the last 3 days'), h('span.row-val', 'all fresh'))),
+    h('p.fine', 'A guide, not a medical score.'),
+    h('div.bottom-space')));
+  return { el };
+}
+
 function recovering() {
   const now = Date.now(), out = [];
   for (const m of MUSCLE_ORDER) {
@@ -238,12 +259,11 @@ export function recoveryPage() {
 
       feelSection(draw),
 
-      h('div.section-head', h('h2.section-title', 'Training load')),
-      h('section.card.list-card',
-        h('div.group-row', h('span', 'Last 2 days'), h('span.row-val', `${sets} sets${cardioMins ? ` + ${cardioMins} min cardio` : ''}`)),
-        h('div.group-row', h('span', 'Load'), h('span.row-val' + (usual > 3 && recent > usual * 1.6 ? '.red-text' : ''), `${recent}${usual ? ` · usual ${Math.round(usual)}` : ''}`)),
-        rec.length ? rec.map((x) => h('div.group-row', h('span', `${x.m}`), h('span.row-val', x.hrs < 48 ? `recovering · ${x.hrs < 24 ? `${x.hrs} h` : `${Math.round(x.hrs / 24)} day`} ago` : `mostly fresh · ${Math.round(x.hrs / 24)} days ago`)))
-          : h('div.group-row', h('span', 'No muscles trained in the last 3 days'), h('span.row-val', 'all fresh'))),
+      h('div.section-head', h('h2.section-title', 'Muscles')),
+      h('button.card.fatigue-card', { onclick: () => push(() => loadScreen()), 'aria-label': 'Muscle fatigue. Open training load' },
+        fatigueStatue(Object.fromEntries(rec.filter((x) => x.hrs < 48).map((x) => [x.m, x.hrs < 24 ? 'hi' : 'mid']))),
+        h('div.fg-legend', h('span', h('i.fg-hi'), 'Fatigued'), h('span', h('i.fg-mid'), 'Recovering'), h('span', h('i.fg-fresh'), 'Fresh')),
+        h('div.fg-foot', h('span', `Last 2 days: ${sets} sets${cardioMins ? ` + ${cardioMins} min cardio` : ''}`), h('span.fg-more', 'Training load', icon('back', 14)))),
       h('p.fine', 'A guide, not a medical score.'),
       h('div.bottom-space'),
     );
