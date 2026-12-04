@@ -80,6 +80,12 @@ language sql stable security definer set search_path = public as $$
            where g.personal and m.user_id = (select created_by from public.carver_groups where id = profile) and g.id <> profile)
 $$;
 
+-- Notifications only for real posts: no "heading to the gym" or daily goal updates
+drop trigger if exists carver_events_notify on public.carver_events;
+create trigger carver_events_notify after insert on public.carver_events
+  for each row when (new.kind in ('workout', 'cardio', 'week', 'photo', 'note'))
+  execute function public.carver_notify();
+
 -- ---------- One time: everyone in a group gets a profile, and group-mates follow each other ----------
 insert into public.carver_groups (name, code, created_by, personal)
 select distinct on (m.user_id) left(m.name, 30), public.carver_new_code(), m.user_id, true

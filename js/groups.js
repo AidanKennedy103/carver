@@ -18,16 +18,11 @@ import { goalsButton } from './goals.js';
 import { tally } from './volume.js';
 
 export const SHARES = [
-  { k: 'gym', label: 'At the gym', sub: 'When you start a workout' },
   { k: 'workouts', label: 'Finished workouts', sub: 'Name, time and sets' },
   { k: 'prs', label: 'Personal records', sub: 'Shown with the workout' },
   { k: 'numbers', label: 'Show my numbers', sub: 'Weights on your PRs and total volume. Off: just “Bench press PR”', def: false },
   { k: 'cardio', label: 'Runs, rides and other cardio', sub: 'From the Fitness tab' },
-  { k: 'protein', label: 'Hitting your protein goal' },
-  { k: 'kcal', label: 'Hitting your calorie goal' },
   { k: 'week', label: 'Closing your weekly gym goal' },
-  { k: 'habits', label: 'Daily goals', sub: 'When you finish one, and at 8 am if you missed one yesterday' },
-  { k: 'weekly', label: 'Weekly summary', sub: 'Monday morning: workouts, protein, calories and daily goals' },
 ];
 const RECENT = 36 * 36e5;   // only things from the last day and a half get posted
 
@@ -485,7 +480,7 @@ export const avatar = (name, id, badge) => h('span.av', { style: { background: a
  * per day for daily goals (done, or missed), and "at the gym" disappears once
  * that workout is posted.
  */
-const GOAL_POSTS = new Set(['habit', 'missed', 'protein', 'kcal']);   // daily goal updates: hidden from the feed for now (too busy)
+const GOAL_POSTS = new Set(['habit', 'missed', 'protein', 'kcal', 'started', 'gym', 'weekly']);   // small text updates (goals, gym check-ins): kept off the feed
 export function tidyFeed(feed) {
   const out = [], merged = new Map();
   for (const e of [...feed].sort((a, b) => (a.created_at < b.created_at ? 1 : -1))) {   // newest first
@@ -713,25 +708,6 @@ function workoutCard(e, { time, actions }) {
     d.rank ? rankCard(d.rank) : null,
     exs.length ? list : null,
     actions ? postActions(e, actions.redraw, actions.remove) : null);
-}
-
-/** "Heading to the gym": tell this group when you're going. */
-async function gymPing(g, after) {
-  const at = (mins) => new Date(Date.now() + mins * 6e4).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  const post = async (when) => {
-    try {
-      const db = await client();
-      const { error } = await db.from('carver_events').insert({ group_id: g.id, kind: 'gym', ref: 'gym:' + Date.now(), data: { when } });
-      if (error) throw error;
-      toast(`Told ${g.name}`); after?.();
-    } catch { toast('Gym pings need the latest server update (see README).'); }
-  };
-  actionSheet('Heading to the gym', [
-    { label: 'Now', onClick: () => post('now') },
-    { label: `In 30 minutes (${at(30)})`, onClick: () => post(`at ${at(30)}`) },
-    { label: `In an hour (${at(60)})`, onClick: () => post(`at ${at(60)}`) },
-    { label: 'Pick a time…', onClick: async () => { const t = (await promptBox('When are you going?', '', { placeholder: 'e.g. 6 pm, tomorrow 7 am' }))?.trim(); if (t) post(/^(at|tomorrow|tonight|in )/i.test(t) ? t : `at ${t}`); } },
-  ]);
 }
 
 /** "Today", "Yesterday", "Monday, Nov 10" */
