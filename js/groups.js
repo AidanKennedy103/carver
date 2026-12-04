@@ -622,7 +622,7 @@ function editPost(e, redraw) {
     s = sheet(h('div.edit-post',
       h('div.sheet-title', 'Edit post'),
       h('div.sum-fields', text),
-      h('button.btn.gold.wide', { onclick: (ev) => { const t = text.value.trim(); if (t) save({ ...e.data, text: t }, ev.currentTarget); } }, 'Save')));
+      h('button.btn.gold.wide', { onclick: (ev) => { const t = text.value.trim(); if (t || e.data?.photo) save({ ...e.data, text: t }, ev.currentTarget); } }, 'Save')));
     return;
   }
   const w = state.workouts.find((x) => 'w:' + x.id === e.ref);
@@ -986,7 +986,8 @@ export function groupsScreen({ tab = false } = {}) {
       if (QUIET.has(e.kind)) { const x = describe(e); return h('div.fd-sys', h('b', e.me ? 'You' : e.who), ` ${x.text}${x.sub ? ` · ${x.sub}` : ''}`, h('span', ` · ${when(e.created_at)}`)); }
       const inner = e.kind === 'note'
         ? [h('div.wc-head', avatar(e.who, e.user_id), h('div.wc-who', h('b', e.me ? 'You' : e.who), h('span', when(e.created_at))), postMenu(e, actions(e))),
-          h('div.fd-text', e.data?.text || ''),
+          e.data?.text ? h('div.fd-text', e.data.text) : null,
+          e.data?.photo ? groupPhoto(e.data.photo) : null,
           postActions(e, draw, actions(e).remove)]
         : eventRow(e, { time: 'day', actions: actions(e) });
       return likeOnDoubleTap(h('section.fd-post' + (e.data?.prs?.length ? '.pr' : ''), { 'data-ev': e.id }, inner), e);
@@ -1021,7 +1022,6 @@ export function groupsScreen({ tab = false } = {}) {
         if (!recent.length) { toast('Finish a workout first'); return; }
         actionSheet('Share which workout?', recent.map((w) => ({ label: `${w.name} · ${fmtDate(w.start, { weekday: 'short', month: 'short', day: 'numeric' })}`, onClick: () => postWorkout(w).then(refresh) })));
       } },
-      { label: 'Share a progress photo', onClick: async () => { const { photos } = await import('./photos.js'); const ph = photos()[0]; if (ph) sharePhoto(ph).then(refresh); else toast('Take a progress photo first (Physical Metrics)'); } },
     ]);
   }
 
@@ -1212,24 +1212,49 @@ export async function profileSheet(uid, name) {
   } catch { fill(body, h('p.fine.center', 'Couldn’t load this profile. Are you online?')); }
 }
 
-/** Write a short post to a group. */
+/** Write a short post, with a photo if you like. */
 function writePost(g, after) {
   const ta = h('textarea.field.post-in', { rows: 4, maxlength: 280, placeholder: 'Leg day was rough. Who’s training tomorrow?' });
   const count = h('span.fine', '0 / 280');
   ta.addEventListener('input', () => { count.textContent = `${ta.value.length} / 280`; });
+  let photo = null, url = null;
+  const box = h('div');
+  const picker = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async (ev) => {
+    const f = ev.target.files?.[0];
+    if (!f) return;
+    const { resize } = await import('./photos.js');
+    photo = await resize(f, 1400);
+    if (url) URL.revokeObjectURL(url);
+    url = URL.createObjectURL(photo);
+    draw();
+  } });
+  const draw = () => fill(box, photo
+    ? h('div.post-pic', h('img', { src: url, alt: 'Photo to post' }),
+      h('button.post-pic-x', { 'aria-label': 'Remove photo', onclick: () => { photo = null; URL.revokeObjectURL(url); url = null; draw(); } }, icon('close', 16)))
+    : h('button.sum-photo-btn', { onclick: () => picker.click() }, icon('camera', 18), 'Add a photo'), picker);
+  draw();
   const s = sheet(h('div.form',
-    h('div.sheet-head', h('button.link', { onclick: () => s.close() }, 'Cancel'), h('div.sheet-title', g.name), h('button.link.strong', { onclick: send }, 'Post')),
-    ta, count));
+    h('div.sheet-head', h('button.link', { onclick: () => s.close() }, 'Cancel'), h('div.sheet-title', 'New post'), h('button.link.strong', { onclick: send }, 'Post')),
+    ta, count, box));
   setTimeout(() => ta.focus(), 300);
+  let busy = false;
   async function send() {
     const text = ta.value.trim();
-    if (!text) return;
+    if ((!text && !photo) || busy) return;
+    busy = true;
     try {
       const db = await client();
-      const { error } = await db.from('carver_events').insert({ group_id: g.id, kind: 'note', ref: 'n:' + Date.now(), data: { text } });
+      const ts = Date.now(), data = { text };
+      if (photo) {
+        const path = `groups/${g.id}/${account().id}-n${ts}.jpg`;
+        const up = await db.storage.from('carver-photos').upload(path, photo, { upsert: true, contentType: 'image/jpeg' });
+        if (up.error) throw up.error;
+        data.photo = path;
+      }
+      const { error } = await db.from('carver_events').insert({ group_id: g.id, kind: 'note', ref: 'n:' + ts, data });
       if (error) throw error;
       s.close(); toast('Posted'); after?.();
-    } catch (e) { toast(/check constraint/i.test(e?.message || '') ? 'Posts need the latest server update (supabase/social3.sql).' : 'Couldn’t post. Are you online?'); }
+    } catch (e) { busy = false; toast(/check constraint/i.test(e?.message || '') ? 'Posts need the latest server update (supabase/social3.sql).' : 'Couldn’t post. Are you online?'); }
   }
 }
 

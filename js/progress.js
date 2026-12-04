@@ -8,7 +8,6 @@ import { weights, latestWeight, trend, change, logWeightSheet, importSheet, weig
 import { photos, addPhoto, deletePhoto, loadInto } from './photos.js';
 import { monthlySection } from './monthly.js';
 import { account, enabled as cloudOn } from './cloud.js';
-import { sharePhoto } from './groups.js';
 import { compSection, measureSection, weightGoalText, metricChart, GAP_DAYS, scanPins } from './bodycomp.js';
 import { importHealth } from './health.js';
 import { goalsButton } from './goals.js';
@@ -191,7 +190,6 @@ function photoScreen(id) {
         onclick: () => actionSheet('Progress photo', [
           { label: 'Compare with another', onClick: () => pickCompare(id) },
           { label: 'Change date', onClick: () => redate(p) },
-          ...(cloudOn() ? [{ label: 'Share with a group', onClick: () => sharePhoto(p) }] : []),
           { label: 'Delete photo', danger: true, onClick: async () => { if (await confirmBox('Delete this photo?', 'This cannot be undone.', { ok: 'Delete', danger: true })) { await deletePhoto(id); pop(); } } },
         ]),
       }, icon('more'))],
