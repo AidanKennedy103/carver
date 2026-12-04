@@ -8,7 +8,7 @@
 // Each person picks what they share with each group.
 
 import { h, fill, icon, push, pop, navBar, sheet, toast, actionSheet, confirmBox, promptBox, fmtDate, fmtNum, fmtDurationWords, swipe } from './ui.js';
-import { state, commit, ymd, addDays, dayTotals, weekStart, workoutStats, exercise, toDisplay, unit, DAY_SHORT, kcalHit, foodAim, tabOn, gymWorkouts, e1rm, e1rmHistory, splitPlans, dayLog, dayGoals } from './store.js';
+import { state, commit, ymd, addDays, dayTotals, weekStart, workoutStats, exercise, toDisplay, unit, DAY_SHORT, kcalHit, foodAim, tabOn, gymWorkouts, e1rm, e1rmHistory, splitPlans, dayLog, dayGoals, allExercises, savePlan, uid, MAX_PLANS } from './store.js';
 import { client, enabled, account } from './cloud.js';
 import { signInSheet } from './account.js';
 import { activityType } from './fitness.js';
@@ -318,7 +318,7 @@ function workoutPost(w) {
     if (!s.length) return null;
     const top = s.reduce((b, x) => ((x.weight || 0) > (b.weight || 0) || ((x.weight || 0) === (b.weight || 0) && (x.reps || 0) > (b.reps || 0)) ? x : b));
     const info = exercise(e.exId);
-    return { n: info.name, s: s.length, kg: top.weight || null, r: top.reps || null, m: STATUE[info.muscle] || null, pr: (w.prList || []).some((p) => p.exId === e.exId) || undefined };
+    return { id: e.exId, n: info.name, s: s.length, kg: top.weight || null, r: top.reps || null, m: STATUE[info.muscle] || null, pr: (w.prList || []).some((p) => p.exId === e.exId) || undefined };
   }).filter(Boolean).slice(0, 12);
   const out = { name: w.name || 'Workout', mins: Math.round(st.duration / 6e4), sets: st.sets, kg: Math.round(st.volume), exs: exs.slice(0, 12), mus, ex,
     prs: (w.prList || []).slice(0, 5).map((p) => ({ ex: exercise(p.exId).name, kind: p.kind, kg: p.kg, reps: p.reps })) };
@@ -599,6 +599,10 @@ function commentBubble(c, onDelete = null) {
 
 /** The ... at the top right of your own post: edit it or delete it. */
 export function postMenu(e, actions) {
+  if (!e.me && e.kind === 'workout' && e.data?.ex?.length) return h('button.post-menu', { 'aria-label': 'Post options', onclick: (ev) => {
+    ev.stopPropagation();
+    actionSheet(null, [{ label: 'Save to my workouts', onClick: () => saveRoutine(e.data.name || 'Workout', e.data.ex) }]);
+  } }, icon('more', 20));
   if (!e.me || !actions?.remove) return null;
   const canEdit = e.kind === 'workout' || e.kind === 'note';
   return h('button.post-menu', { 'aria-label': 'Post options', onclick: (ev) => {
@@ -1212,7 +1216,7 @@ function personPage(uid, name = '', after) {
           icon('lock', 26), h('b', 'This profile is private'),
           h('span', rel === 'requested' ? 'You’ve asked to follow. You’ll see their workouts once they accept.' : 'Follow them to see their workouts, PRs and split.'))
         : me && needsUpdate ? h('div.feed-empty.card', 'Your PRs and split will show here once the server has its latest update (supabase/social8.sql).')
-        : profileCard(card, me, () => editProfile(reload)),
+        : profileCard(card, me, () => editProfile(reload), p.name),
       ],
       h('div.bottom-space'));
   }
@@ -1243,10 +1247,10 @@ function requestsBox(requests, after) {
 }
 
 /** What a profile shows under the top: their PRs and split (only what they chose). */
-function profileCard(card, me, edit) {
+function profileCard(card, me, edit, who = '') {
   const out = [];
   if (card?.prs?.length) out.push(prsBox(card.prs));
-  if (card?.split?.days?.length) out.push(splitBox(card.split));
+  if (card?.split?.days?.length) out.push(splitBox(card.split, me, who));
   if (!out.length) return me ? h('button.card.me-empty', { onclick: edit },
     h('b', 'Your profile shows nothing else yet'),
     h('span', 'Add your PRs or your split in Edit profile. People only see workouts you post.')) : null;
@@ -1282,9 +1286,9 @@ function buildCard() {
     const days = splitPlans().filter((pl) => pl.exercises?.length).slice(0, 10).map((pl) => ({
       n: pl.name || 'Workout',
       ex: pl.exercises.slice(0, 15).map((pe) => {
-        const sets = pe.sets || [], reps = [...new Set(sets.map((x) => x.reps).filter(Boolean))];
-        const kg = Math.max(0, ...sets.map((x) => x.weight || 0));
-        return { n: exercise(pe.exId).name, s: sets.length, r: reps.length === 1 ? reps[0] : null, ...(c.wt && kg ? { kg } : {}) };
+        const sets = (pe.sets || []).filter((x) => x.type !== 'w'), reps = [...new Set(sets.map((x) => x.tReps ?? x.reps).filter(Boolean))];
+        const kg = Math.max(0, ...sets.map((x) => x.tWeight ?? x.weight ?? 0));
+        return { id: pe.exId, n: exercise(pe.exId).name, s: sets.length, r: reps.length === 1 ? reps[0] : null, ...(c.wt && kg ? { kg } : {}) };
       }),
     }));
     if (days.length) out.split = { days };
@@ -1318,12 +1322,31 @@ function splitPicker(after) {
   }
 }
 
+/** Copy someone's workout into your plans: their exercises, sets and reps (your own weights). */
+export async function saveRoutine(name, exs) {
+  if (state.plans.length >= MAX_PLANS) { toast(`You already have ${MAX_PLANS} plans. Delete one first.`); return; }
+  const lib = allExercises();
+  const find = (x) => (x.id && lib.find((e) => e.id === x.id)) || lib.find((e) => e.name.toLowerCase() === (x.n || '').toLowerCase());
+  const found = exs.map((x) => [x, find(x)]).filter(([, e]) => e);
+  if (!found.length) { toast('None of these exercises are in your library'); return; }
+  const n = (await promptBox('Save to my workouts', name, { placeholder: 'Workout name' }))?.trim();
+  if (!n) return;
+  savePlan({
+    id: uid(), name: n.slice(0, 60), created: Date.now(),
+    exercises: found.map(([x, e]) => ({ exId: e.id, note: '', rest: 90,
+      sets: Array.from({ length: Math.max(1, Math.min(10, x.s || 3)) }, () => ({ id: uid(), type: 'n', tReps: x.r || null, tWeight: null })) })),
+  });
+  const missed = exs.length - found.length;
+  toast(`Saved to your workouts${missed ? ` (${missed} exercise${missed === 1 ? '' : 's'} not in your library left out)` : ''}`);
+}
+
 /** Someone's split: each day and its exercises. */
-function splitBox(split) {
+function splitBox(split, me, who) {
   return [
-    h('div.section-head', h('h2.section-title', 'My split')),
+    h('div.section-head', h('h2.section-title', me ? 'My split' : 'Split')),
     h('section.card.me-split', split.days.map((d) => h('div.me-day',
-      h('b.me-day-name', d.n),
+      h('div.me-day-head', h('b.me-day-name', d.n),
+        me ? null : h('button.me-day-save', { onclick: () => saveRoutine(`${who}'s ${d.n}`, d.ex) }, icon('plus', 14), 'Save')),
       d.ex.map((x) => h('div.me-day-ex', h('span', x.n),
         h('span.me-day-sets', [x.s ? (x.r ? `${x.s} × ${x.r}` : `${x.s} set${x.s === 1 ? '' : 's'}`) : null, x.kg ? `${fmtNum(Math.round(+toDisplay(x.kg)))} ${unit()}` : null].filter(Boolean).join(' · '))))))),
   ];

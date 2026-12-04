@@ -3024,3 +3024,6 @@ button.stat.time { font: inherit; color: inherit; text-align: inherit; backgroun
 .food-row-n { display: grid; justify-items: end; flex: none; }
 .food-row-n span { font-size: 11px; color: var(--muted); }
 .day-seg { margin-bottom: 4px; }
+.me-day-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.me-day-head .me-day-name { flex: 1; margin: 0; }
+.me-day-save { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 12px; border-radius: 14px; background: var(--surface-2); color: var(--gold); font-weight: 700; font-size: 13px; }
