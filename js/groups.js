@@ -43,13 +43,14 @@ export async function loadGroups() {
   const u = account();
   if (!u) return [];
   const db = await client();
-  let { data, error } = await db.from('carver_members').select('name, shares, carver_groups(id, name, code, created_by, personal, handle, bio)').eq('user_id', u.id);
+  let { data, error } = await db.from('carver_members').select('name, shares, carver_groups(id, name, code, created_by, personal, handle, bio, private)').eq('user_id', u.id);
+  if (error) ({ data, error } = await db.from('carver_members').select('name, shares, carver_groups(id, name, code, created_by, personal, handle, bio)').eq('user_id', u.id));   // before social8.sql
   if (error) ({ data, error } = await db.from('carver_members').select('name, shares, carver_groups(id, name, code, created_by)').eq('user_id', u.id));   // before social6.sql
   if (error) throw error;
   const list = (data || []).filter((r) => r.carver_groups).map((r) => ({
     id: r.carver_groups.id, name: r.carver_groups.name, code: r.carver_groups.code,
     owner: r.carver_groups.created_by === u.id, createdBy: r.carver_groups.created_by, myName: r.name, shares: r.shares || {},
-    personal: !!r.carver_groups.personal, handle: r.carver_groups.handle || null, bio: r.carver_groups.bio || null,
+    personal: !!r.carver_groups.personal, handle: r.carver_groups.handle || null, bio: r.carver_groups.bio || null, private: !!r.carver_groups.private,
   })).sort((a, b) => a.name.localeCompare(b.name));
   return cache('carver.groups', list);
 }
@@ -1459,9 +1460,16 @@ function editProfile(after) {
     oninput: (ev) => { ev.target.value = ev.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, ''); } });
   const bio = h('textarea', { maxlength: 160, rows: 3, placeholder: 'A line about you: what you train for, your gym…', 'aria-label': 'Bio' }, p.bio || '');
   const shows = h('div.group');
+  let priv = !!p.private;
+  const privBox = h('div.group');
+  const drawPriv = () => fill(privBox, h('button.group-row', { onclick: () => { priv = !priv; drawPriv(); } },
+    h('span.tab-pick-text', h('span', 'Private profile'), h('span.tab-pick-sub', priv ? 'You approve who follows you. Only followers see your posts, PRs and split.' : 'Anyone can follow you and see what you post.')),
+    h('span.switch' + (priv ? '.on' : ''), h('i'))));
+  drawPriv();
   const s = sheet(h('div.form',
     h('div.sheet-head', h('button.link', { onclick: () => s.close() }, 'Cancel'), h('div.sheet-title', 'Edit profile'), h('button.link.strong', { onclick: save }, 'Save')),
     h('div.sum-fields.me-fields', name, h('label.me-at', h('span', '@'), handle), bio),
+    privBox,
     h('label.form-label', 'On your profile'),
     shows,
     h('p.fine', 'People find you by your name or username. They only see workouts you post, and only what you add here.')));
@@ -1481,8 +1489,14 @@ function editProfile(after) {
     if (u && !/^[a-z0-9_.]{3,20}$/.test(u)) { toast('Usernames are 3 to 20 letters, numbers, dots or underscores'); return; }
     try {
       const db = await client();
-      const { error } = await db.from('carver_groups').update({ name: n, handle: u, bio: b }).eq('id', p.id);
+      let { error } = await db.from('carver_groups').update({ name: n, handle: u, bio: b, private: priv }).eq('id', p.id);
+      if (error && /private/i.test(error.message || '') && !priv) ({ error } = await db.from('carver_groups').update({ name: n, handle: u, bio: b }).eq('id', p.id));   // before social8.sql
+      if (error && /private/i.test(error.message || '')) { toast('Private profiles need the latest server update (supabase/social8.sql).'); return; }
       if (error) throw error;
+      if (p.private && !priv) {   // going public: let in everyone who asked
+        const { data: asked } = await db.from('carver_follow_requests').select('user_id').eq('profile', p.id);
+        await Promise.all((asked || []).map((r) => db.rpc('carver_answer_follow', { requester: r.user_id, accept: true })));
+      }
       await db.from('carver_members').update({ name: n }).eq('user_id', account().id);   // your name on everything you've posted
       commit((st) => { st.profile.name = n; });
       await loadGroups();
