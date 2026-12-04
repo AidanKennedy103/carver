@@ -159,6 +159,15 @@ function workoutScreen() {
     h('span', `${shortDay(w.start)} · ${new Date(w.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${fmtDurationWords(w.past.dur)}`),
     h('span.past-change', 'Change'));
   function changeWhen() { whenSheet({ start: w.start, dur: w.past.dur, ok: 'Done' }, ({ start, dur }) => { w.start = start; w.past.dur = dur; save(); drawWhen(); updateStats(); }); }
+  // A workout in progress can be moved to another day, time or length (a workout you're logging after the fact):
+  // it then saves with that day and length instead of running a clock
+  function setWhen() {
+    if (w.past) { changeWhen(); return; }
+    whenSheet({ start: w.start, dur: Math.max(6e4, Date.now() - w.start), title: 'Day, time and length', ok: 'Done' }, ({ start, dur }) => {
+      w.start = start; w.past = { dur }; save();
+      pop(); setTimeout(openWorkout, 50);
+    });
+  }
   drawWhen();
 
   const title = h('input.workout-name', {
@@ -224,7 +233,7 @@ function workoutScreen() {
       title,
       whenBtn,
       h('div.live-stats',
-        h('div.stat.time', h('span.stat-k', 'Time'), elapsed),
+        h('button.stat.time', { onclick: setWhen, 'aria-label': 'Change the day, time or length' }, h('span.stat-k', 'Time'), elapsed),
         h('div.stat', h('span.stat-k', 'Volume'), volumeEl),
         h('div.stat', h('span.stat-k', 'Sets'), setsEl),
         h('div.live-progress', progress)),
@@ -279,10 +288,7 @@ function workoutScreen() {
 
   function workoutMenu() {
     actionSheet('Workout options', [
-      w.past ? { label: 'Change day, time or length', onClick: changeWhen } : { label: 'Change start time', onClick: async () => {
-        const mins = await promptBox('Started how many minutes ago?', String(Math.round((Date.now() - w.start) / 60000)), { inputmode: 'numeric' });
-        if (mins != null && !isNaN(+mins)) { w.start = Date.now() - +mins * 60000; save(); updateStats(); }
-      } },
+      { label: 'Change day, time or length', onClick: setWhen },
       { label: 'Save as a plan', onClick: () => saveAsPlan(w) },
       // A gym workout can also count as one of your types (Physio…): it then counts for both
       ...(typeOf(w.type) ? [] : wtypes().map((t) => ({ label: `${(w.tags || []).includes(t.id) ? '✓ ' : ''}Also counts as ${t.name}`, onClick: () => {
@@ -359,6 +365,7 @@ function workoutScreen() {
     if (!exercises.length) { toast('Fill in at least one set'); return; }
     const { past, rest, ...base } = w;
     const done = { ...base, id: past.editOf || w.id, name: (w.name || '').trim() || greeting(w.start), end: w.start + past.dur, exercises };
+    if (!past.editOf) done.post = { draft: Date.now() };   // a new one gets the after-workout page, to post it or keep it private
     commit((s) => {
       s.workouts = s.workouts.filter((x) => x.id !== done.id);   // editing: the old copy goes, so PRs compare against the rest
       const prs = findPRs(done);
@@ -368,7 +375,8 @@ function workoutScreen() {
       s.active = null;
     });
     pop();
-    toast(past.editOf ? 'Workout saved' : `Logged ${done.name} on ${shortDay(done.start)}`);
+    if (past.editOf) toast('Workout saved');
+    else showSummary(done, done.prList || [], progressAfter(done));
   }
 
   /** "18 rounds" or "6:42" for a challenge with a timer. */

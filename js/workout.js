@@ -4,7 +4,7 @@
 
 import { h, fill, icon, push, pop, navBar, actionSheet, confirmBox, promptBox, toast, fmtDate, fmtDurationWords, fmtNum, fmtSecs, holdToDrag, swipeRow } from './ui.js';
 import { state, commit, save, uid, exercise, savePlan, deletePlan, splitPlans, setSplit, inSplit, workoutStats, toDisplay, unit, e1rm, MAX_PLANS, ymd, addDays, dayStart, weekStart, dayPlan, workoutDays, restNote, DAY_SHORT, previousSets, gymWorkouts, wtypes, typeOf, addType, isGym, typesOf } from './store.js';
-import { startWorkout, repeatWorkout, saveAsPlan, openWorkout, logPastWorkout, editWorkout } from './session.js';
+import { startWorkout, repeatWorkout, saveAsPlan, openWorkout, editWorkout } from './session.js';
 import { exerciseCard, newSet, exerciseList, groupNew } from './block.js';
 import { pickExercises } from './picker.js';
 import { openSettings } from './settings.js';
@@ -49,9 +49,11 @@ export function workoutPage() {
       typeSections(),
       state.plans.length || state.workouts.length ? volumeCard() : null,
 
-      // 3. Build a program, then the other ways to work out
-      h('button.btn.gold.wide.build-btn', { onclick: () => push(coachPage) }, icon('trophy', 18), 'Build a program'),
-      state.active ? null : startOptions(next),
+      // 3. Build a program
+      h('button.card.build-row', { onclick: () => push(coachPage) },
+        h('span.build-ico', icon('trophy', 18)),
+        h('span.build-text', h('b', 'Build a program'), h('span', 'A plan made for your goal and the days you train')),
+        h('span.card-go', '›')),
 
       // Past workouts live on their own page
       state.workouts.length ? h('button.btn.dark.wide.hist-more', { onclick: () => push(historyScreen) }, icon('calendar', 16), 'See past workouts') : null,
@@ -79,7 +81,8 @@ export function workoutPage() {
       h('button.hero-name', { onclick: () => push(() => planEditor(p)) }, p.name),
       muscles.length ? h('div.hero-chips', muscles.map((m) => h('span.chip.small', m))) : null,
       restLine(),
-      h('button.btn.gold.wide.hero-go', { onclick: () => startWorkout(p), disabled: !p.exercises.length }, icon('play', 16), `Start ${p.name}`));
+      h('button.btn.gold.wide.hero-go', { onclick: () => startWorkout(p), disabled: !p.exercises.length }, icon('play', 16), `Start ${p.name}`),
+      h('button.hero-alt', { onclick: () => startWorkout() }, icon('bolt', 15), 'Freestyle instead'));
   }
 
   /** On a rest day: how the week is going, read just before the Start button. */
@@ -97,17 +100,6 @@ export function workoutPage() {
       h('button.btn.gold.wide.hero-go', { onclick: () => startWorkout() }, icon('play', 16), 'Start freestyle workout'));
   }
 
-  /** The other ways to work out, under the big Start button. */
-  function startOptions(next) {
-    const opt = (ico, title, sub, onclick) => h('button.start-opt', { onclick },
-      h('span.start-ico', ico), h('span.start-text', h('span.start-title', title), h('span.start-sub', sub)), h('span.card-go', '›'));
-    const others = state.plans.filter((p) => p !== next && p.exercises.length);
-    return h('section.card.list-card.start-opts.below',
-      next ? opt(icon('bolt', 18), 'Freestyle workout', 'Make it up as you go, no plan', () => startWorkout()) : null,
-      others.length ? opt('▶', 'Start a different plan', others.map((p) => p.name).slice(0, 3).join(', ') + (others.length > 3 ? '…' : ''),
-        () => actionSheet('Start which plan?', others.map((p) => ({ label: p.name, onClick: () => startWorkout(p) })))) : null,
-      opt(icon('calendar', 18), 'Log a past workout', 'One you did but didn’t track', () => logPastWorkout()));
-  }
 
   /** The program you're running (opens Program builder). */
   function builderCard() {
@@ -212,7 +204,6 @@ export function planMenu(p, after = () => {}) {
   const on = inSplit(p);
   actionSheet(p.name, [
     { label: 'Start', onClick: () => startWorkout(p) },
-    { label: 'Log it as a past workout', onClick: () => logPastWorkout(p) },
     { label: 'Edit plan', onClick: () => push(() => planEditor(p)) },
     { label: on ? 'Take out of my split' : 'Put in my split', onClick: () => { setSplit(p.id, !on); toast(on ? `${p.name} is out of your split. It’s still in My workouts.` : `${p.name} is in your split`); after(); } },
     { label: 'Share', onClick: () => shareWorkout(p) },

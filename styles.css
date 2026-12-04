@@ -2923,3 +2923,12 @@ body { letter-spacing: 0; }
 .rank-ask-row { display: flex; gap: 8px; align-items: center; }
 .rank-ask-row .segment { flex: 1; margin: 0; }
 .rank-age { width: 76px; flex: none; text-align: center; margin: 0; }
+
+/* Workout tab: Freestyle under the Start button, and Build a program as a quiet row */
+.hero-alt { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin-top: 4px; padding: 10px; color: var(--text-2); font-weight: 600; font-size: 14px; }
+.build-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px; margin-top: 14px; text-align: left; }
+.build-ico { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; flex: none; background: var(--gold-bg-2); color: var(--gold-hi); }
+.build-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.build-text b { font-size: 15px; }
+.build-text span { font-size: 13px; color: var(--muted); }
+button.stat.time { font: inherit; color: inherit; text-align: inherit; background: none; border: 0; }
