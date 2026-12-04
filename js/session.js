@@ -533,7 +533,7 @@ export function showSummary(w, prs, changes = []) {
     : h('button.sum-photo-btn', { onclick: () => picker.click() }, icon('camera', 18), 'Add a photo'), picker);
   const done = (how) => {
     if (how === 'private') setPost({ skip: true, draft: null });
-    else if (cur().post?.draft) { setPost({ draft: null }); groups?.publish(); }
+    else if (cur().post?.draft) setPost({ draft: null });
     s.close();
   };
   const drawActions = () => {
@@ -581,7 +581,7 @@ export function showSummary(w, prs, changes = []) {
     w.past ? null : feelPicker(w),
     w.planId ? null : h('button.btn.dark.wide.summary-plan', { onclick: () => { s.close(); saveAsPlan(w); } }, 'Save as a plan to repeat it'))),
     actions,
-  ), { full: true, onClose: () => { if (cur().post?.draft) { commit((st) => { const x = st.workouts.find((y) => y.id === id); if (x) x.post = { ...x.post, draft: null }; }); groups?.publish(); } } });
+  ), { full: true, onClose: () => { if (cur().post?.draft) { commit((st) => { const x = st.workouts.find((y) => y.id === id); if (x) x.post = { ...x.post, draft: null }; }); } } });
   drawChips(); drawPhoto(); drawActions();
   import('./groups.js').then((m) => { groups = m; drawPreview(); drawActions(); drawChips(); drawPoses(); drawRankAsk(); }).catch(() => {});
 }

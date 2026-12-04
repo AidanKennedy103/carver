@@ -219,7 +219,7 @@ function happenings() {
 
 let posting = false;
 /** Post anything new to each group you share it with. Safe to call often: each thing posts once. */
-const POST_KINDS = new Set(['workout', 'cardio', 'week']);   // daily goals stay off the feed for now
+const POST_KINDS = new Set();   // nothing posts by itself: people only see a workout when you tap Post
 export async function publish() {
   if (!enabled() || !account() || posting) return;
   posting = true;
