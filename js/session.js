@@ -497,9 +497,9 @@ export function showSummary(w, prs, changes = []) {
   };
   const drawPoses = () => {
     if (!groups) return;
-    const now = cur().post?.pose || 'stance';
-    fill(poses, groups.POSES.map(([k, label]) => h('button.sum-pose' + (k === now ? '.on' : ''), { 'aria-pressed': String(k === now), 'aria-label': label,
-      onclick: () => { setPost({ pose: k === 'stance' ? null : k }); drawPoses(); } }, groups.poseThumb(k), h('span', label))));
+    const now = groups.poseOf(cur().post || {});
+    fill(poses, groups.POSE_CHOICES.map(([k, label]) => h('button.sum-pose' + (k === now ? '.on' : ''), { 'aria-pressed': String(k === now), 'aria-label': label,
+      onclick: () => { setPost({ pose: k }); drawPoses(); } }, groups.poseThumb(k), h('span', label))));
   };
   const photoBox = h('div.sum-photo');
   const actions = h('div.sum-actions');
@@ -562,7 +562,7 @@ export function showSummary(w, prs, changes = []) {
     preview,
     rankAsk,
     h('div.sum-fields', title, note),
-    h('div.sum-label', 'Pose'),
+    h('div.sum-label', 'Statue'),
     poses,
     h('div.sum-label', 'Show'),
     chips,

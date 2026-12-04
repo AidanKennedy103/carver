@@ -3042,3 +3042,6 @@ button.stat.time { font: inherit; color: inherit; text-align: inherit; backgroun
 .fg-foot { display: flex; justify-content: space-between; align-items: center; width: 100%; padding-top: 10px; border-top: .5px solid var(--line); font-size: 13px; color: var(--text-2); }
 .fg-more { display: inline-flex; align-items: center; gap: 2px; color: var(--gold); font-weight: 600; }
 .fg-more svg { transform: rotate(180deg); }
+.pose-none { height: 64px; display: grid; place-items: center; color: var(--muted); }
+.fg-list { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: center; padding: 6px 0; font-size: 15px; font-weight: 600; }
+.fg-none { color: var(--muted); font-size: 14px; }

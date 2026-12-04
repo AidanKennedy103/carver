@@ -326,7 +326,8 @@ function workoutPost(w) {
   const p = w.post || {}, hide = new Set(p.hide || []);
   if (p.title) out.name = p.title;
   if (p.note) out.note = p.note;
-  if (p.pose && p.pose !== 'stance' && POSES.some(([k]) => k === p.pose)) out.pose = p.pose;
+  const pose = poseOf(p);
+  if (pose === 'none' || (pose !== 'stance' && POSES.some(([k]) => k === pose))) out.pose = pose;
   if (hide.has('mins')) delete out.mins;
   if (hide.has('kg')) out.kg = null;
   if (hide.has('sets')) delete out.sets;
@@ -638,14 +639,14 @@ function editPost(e, redraw) {
   }
   const w = state.workouts.find((x) => 'w:' + x.id === e.ref);
   const post = { ...(w?.post || {}) };
-  if (!w) { post.title = e.data?.name; post.note = e.data?.note; post.pose = e.data?.pose; }
+  if (!w) { post.title = e.data?.name; post.note = e.data?.note; post.pose = e.data?.pose || 'stance'; }
   const title = h('input', { value: post.title || w?.name || e.data?.name || '', placeholder: 'Workout name', maxlength: 60, 'aria-label': 'Workout name' });
   const note = h('textarea.sum-note', { rows: 2, maxlength: 280, placeholder: 'How did it go?', 'aria-label': 'Caption' }, post.note || '');
   const poses = h('div.sum-poses'), chips = h('div.sum-chips');
   const drawPoses = () => {
-    const now = post.pose || 'stance';
-    fill(poses, POSES.map(([k, label]) => h('button.sum-pose' + (k === now ? '.on' : ''), { 'aria-pressed': String(k === now), 'aria-label': label,
-      onclick: () => { post.pose = k === 'stance' ? null : k; drawPoses(); } }, poseThumb(k), h('span', label))));
+    const now = poseOf(post);
+    fill(poses, POSE_CHOICES.map(([k, label]) => h('button.sum-pose' + (k === now ? '.on' : ''), { 'aria-pressed': String(k === now), 'aria-label': label,
+      onclick: () => { post.pose = k; drawPoses(); } }, poseThumb(k), h('span', label))));
   };
   const drawChips = () => {
     const hide = new Set(post.hide || []);
@@ -663,7 +664,7 @@ function editPost(e, redraw) {
   s = sheet(h('div.edit-post',
     h('div.sheet-title', 'Edit post'),
     h('div.sum-fields', title, note),
-    h('div.sum-label', 'Pose'), poses,
+    h('div.sum-label', 'Statue'), poses,
     w ? [h('div.sum-label', 'Show'), chips] : null,
     h('button.btn.gold.wide', { onclick: (ev) => {
       post.title = title.value.trim() || null;
@@ -677,7 +678,7 @@ function editPost(e, redraw) {
       } else {
         data = { ...e.data, name: post.title || e.data?.name || 'Workout' };
         if (post.note) data.note = post.note; else delete data.note;
-        if (post.pose) data.pose = post.pose; else delete data.pose;
+        if (post.pose && post.pose !== 'stance') data.pose = post.pose; else delete data.pose;
       }
       save(data, ev.currentTarget);
     } }, 'Save')));
@@ -742,7 +743,11 @@ export function eventRow(e, { showGroup = false, time = 'ago', actions = null } 
 export const POSES = [['stance', 'Stance', 978], ['biceps', 'Double biceps', 901], ['side', 'Side', 721], ['lats', 'Abs & lats', 844], ['relaxed', 'Relaxed', 816], ['most', 'Most muscular', 862]];
 const poseDir = (pose) => (pose && pose !== 'stance' && POSES.some(([k]) => k === pose) ? `img/statue/${pose}/` : 'img/statue/');
 /** The statue as a small picture, for picking a pose. */
-export const poseThumb = (pose) => h('img', { src: poseDir(pose) + 'base.png', alt: '', draggable: 'false' });
+export const poseThumb = (pose) => (pose === 'none' ? h('span.pose-none', icon('close', 22)) : h('img', { src: poseDir(pose) + 'base.png', alt: '', draggable: 'false' }));
+/** The pose picker's choices: no statue at all, then each pose. */
+export const POSE_CHOICES = [['none', 'No statue'], ...POSES.map(([k, n]) => [k, n])];
+/** A post's pose: what you picked, else no statue for women (only a male statue exists so far), else Stance. */
+export const poseOf = (post = {}) => post.pose || (state.profile?.sex === 'f' ? 'none' : 'stance');
 
 export function statue(mus = {}, pose = 'stance') {
   const hit = Object.entries(mus).filter(([k, lv]) => STATUE_NAME[k] && lv > 0).sort((a, b) => a[1] - b[1]);
@@ -815,7 +820,7 @@ function workoutCard(e, { time, actions }) {
     d.note ? h('div.wc-note', d.note) : null,
     stats.length ? h('div.wc-stats', stats.map(([k, v]) => h('div', h('span', k), h('b', v)))) : null,
     d.photo ? groupPhoto(d.photo) : d.photoUrl ? h('img.feed-photo', { src: d.photoUrl, alt: 'Workout photo' }) : null,
-    statue(d.mus, d.pose),
+    d.pose === 'none' ? null : statue(d.mus, d.pose),
     tags.length ? h('div.wc-tags', tags.map((t) => h('span', t))) : null,
     d.rank ? rankCard(d.rank) : null,
     exs.length ? list : null,

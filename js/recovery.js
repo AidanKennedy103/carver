@@ -261,7 +261,9 @@ export function recoveryPage() {
 
       h('div.section-head', h('h2.section-title', 'Muscles')),
       h('button.card.fatigue-card', { onclick: () => push(() => loadScreen()), 'aria-label': 'Muscle fatigue. Open training load' },
-        fatigueStatue(Object.fromEntries(rec.filter((x) => x.hrs < 48).map((x) => [x.m, x.hrs < 24 ? 'hi' : 'mid']))),
+        state.profile?.sex === 'f'   // only a male statue exists so far: a list instead
+          ? h('div.fg-list', rec.filter((x) => x.hrs < 48).length ? rec.filter((x) => x.hrs < 48).map((x) => h('span.fg-row', h('i.fg-' + (x.hrs < 24 ? 'hi' : 'mid')), x.m)) : h('span.fg-none', 'Every muscle is fresh'))
+          : fatigueStatue(Object.fromEntries(rec.filter((x) => x.hrs < 48).map((x) => [x.m, x.hrs < 24 ? 'hi' : 'mid']))),
         h('div.fg-legend', h('span', h('i.fg-hi'), 'Fatigued'), h('span', h('i.fg-mid'), 'Recovering'), h('span', h('i.fg-fresh'), 'Fresh')),
         h('div.fg-foot', h('span', `Last 2 days: ${sets} sets${cardioMins ? ` + ${cardioMins} min cardio` : ''}`), h('span.fg-more', 'Training load', icon('back', 14)))),
       h('p.fine', 'A guide, not a medical score.'),
