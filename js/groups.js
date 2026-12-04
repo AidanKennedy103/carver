@@ -527,7 +527,10 @@ async function toggleReact(e, kind, redraw) {
     e.reacts = before; redraw();
     console.warn('Reaction not saved', err);
     // The server refusing the emoji means supabase/social4.sql hasn't been run; anything else is the connection
-    toast(/check constraint|23514|kind_check/i.test(`${err?.code} ${err?.message}`) ? 'The server needs an update before it can save hearts (supabase/social4.sql).' : 'Couldn’t save that reaction. Check your connection.');
+    const why = `${err?.code || ''} ${err?.message || ''}`;
+    toast(/check constraint|23514|kind_check/i.test(why) ? 'The server needs an update before it can save hearts (supabase/social4.sql).'
+      : !err?.message || /fetch|network|load failed/i.test(why) ? 'Couldn’t save that reaction. Check your connection.'
+      : `Couldn’t save that reaction: ${err.message}`, 6000);
   } finally { reactSaving = Date.now(); }
 }
 
@@ -563,7 +566,7 @@ function commentsSheet(e, redraw) {
       const { data, error } = await db.from('carver_comments').insert({ event_id: e.id, body }).select('id').single();
       if (error) throw error;
       c.id = data.id;
-    } catch { toast('Comments need the latest server update (see README).'); e.comments = e.comments.filter((x) => x !== c); draw(); redraw(); }
+    } catch (err) { toast(err?.message && !/fetch|network|load failed/i.test(err.message) ? `Couldn’t post that comment: ${err.message}` : 'Couldn’t post that comment. Check your connection.'); e.comments = e.comments.filter((x) => x !== c); draw(); redraw(); }
   }
   async function remove(c) {
     e.comments = e.comments.filter((x) => x !== c); draw(); redraw();
@@ -587,9 +590,91 @@ function commentBubble(c, onDelete = null) {
       h('div.cmb-meta', c.created_at ? ago(c.created_at) : 'now', c.me && onDelete ? h('button.cmb-del', { onclick: onDelete }, 'Delete') : null)));
 }
 
+/** The ... at the top right of your own post: edit it or delete it. */
+export function postMenu(e, actions) {
+  if (!e.me || !actions?.remove) return null;
+  const canEdit = e.kind === 'workout' || e.kind === 'note';
+  return h('button.post-menu', { 'aria-label': 'Post options', onclick: (ev) => {
+    ev.stopPropagation();
+    actionSheet(null, [
+      canEdit ? { label: 'Edit post', onClick: () => editPost(e, actions.redraw) } : null,
+      { label: 'Delete post', danger: true, onClick: actions.remove },
+    ].filter(Boolean));
+  } }, icon('more', 20));
+}
+
+const EDIT_STATS = [['mins', 'Time'], ['kg', 'Volume'], ['sets', 'Sets'], ['prs', 'PRs'], ['wt', 'Weights'], ['rank', 'PR rank']];
+
+/** Change a post you already made: a workout's name, caption, pose and what shows; a written post's text. */
+function editPost(e, redraw) {
+  const save = async (data, btn) => {
+    btn.disabled = true;
+    try {
+      const db = await client();
+      const { error } = await db.from('carver_events').update({ data }).eq('id', e.id);
+      if (error) throw error;
+      e.data = data; s.close(); redraw?.(); toast('Post updated');
+    } catch { btn.disabled = false; toast('Couldn’t save it. Are you online?'); }
+  };
+  let s;
+  if (e.kind === 'note') {
+    const text = h('textarea.sum-note', { rows: 4, maxlength: 280, 'aria-label': 'Post' }, e.data?.text || '');
+    s = sheet(h('div.edit-post',
+      h('div.sheet-title', 'Edit post'),
+      h('div.sum-fields', text),
+      h('button.btn.gold.wide', { onclick: (ev) => { const t = text.value.trim(); if (t) save({ ...e.data, text: t }, ev.currentTarget); } }, 'Save')));
+    return;
+  }
+  const w = state.workouts.find((x) => 'w:' + x.id === e.ref);
+  const post = { ...(w?.post || {}) };
+  if (!w) { post.title = e.data?.name; post.note = e.data?.note; post.pose = e.data?.pose; }
+  const title = h('input', { value: post.title || w?.name || e.data?.name || '', placeholder: 'Workout name', maxlength: 60, 'aria-label': 'Workout name' });
+  const note = h('textarea.sum-note', { rows: 2, maxlength: 280, placeholder: 'How did it go?', 'aria-label': 'Caption' }, post.note || '');
+  const poses = h('div.sum-poses'), chips = h('div.sum-chips');
+  const drawPoses = () => {
+    const now = post.pose || 'stance';
+    fill(poses, POSES.map(([k, label]) => h('button.sum-pose' + (k === now ? '.on' : ''), { 'aria-pressed': String(k === now), 'aria-label': label,
+      onclick: () => { post.pose = k === 'stance' ? null : k; drawPoses(); } }, poseThumb(k), h('span', label))));
+  };
+  const drawChips = () => {
+    const hide = new Set(post.hide || []);
+    fill(chips, EDIT_STATS.filter(([k]) => k !== 'rank' || hasRank(w)).map(([k, label]) => {
+      const on = k === 'wt' ? post.wt !== false : !hide.has(k);
+      return h('button.sum-chip' + (on ? '.on' : ''), { 'aria-pressed': String(on), onclick: () => {
+        if (k === 'wt') post.wt = !on;
+        else { if (on) hide.add(k); else hide.delete(k); post.hide = [...hide]; }
+        drawChips();
+      } }, on ? icon('check', 13) : null, label);
+    }));
+  };
+  drawPoses();
+  if (w) drawChips();
+  s = sheet(h('div.edit-post',
+    h('div.sheet-title', 'Edit post'),
+    h('div.sum-fields', title, note),
+    h('div.sum-label', 'Pose'), poses,
+    w ? [h('div.sum-label', 'Show'), chips] : null,
+    h('button.btn.gold.wide', { onclick: (ev) => {
+      post.title = title.value.trim() || null;
+      post.note = note.value.trim() || null;
+      let data;
+      if (w) {
+        commit((st) => { const x = st.workouts.find((y) => y.id === w.id); if (x) x.post = { ...post }; });
+        const g = myGroups().find((x) => x.id === e.group_id) || { shares: { numbers: true } };
+        data = forGroup(workoutPost({ ...w, post }), g);
+        if (e.data?.photo) data.photo = e.data.photo;
+      } else {
+        data = { ...e.data, name: post.title || e.data?.name || 'Workout' };
+        if (post.note) data.note = post.note; else delete data.note;
+        if (post.pose) data.pose = post.pose; else delete data.pose;
+      }
+      save(data, ev.currentTarget);
+    } }, 'Save')));
+}
+
 /** Under a post, Strava style: who reacted ("Sam, Maya and 4 others"), then heart, comments, other emojis (and Remove on yours). */
 function postActions(e, redraw, onRemove) {
-  if (!CAN_REACT.has(e.kind)) return e.me && onRemove ? h('div.post-foot', h('div.pf-row', h('button.pf-btn.right', { onclick: onRemove }, 'Remove'))) : null;
+  if (!CAN_REACT.has(e.kind)) return null;
   const me = account()?.id, c = e.comments?.length || 0, rs = e.reacts || [];
   const hearts = rs.filter((r) => r.k === 'heart').length, myHeart = rs.some((r) => r.u === me && r.k === 'heart');
   const names = new Map(groupMembers(e.group_id).map((m) => [m.user_id, m.name]));
@@ -605,8 +690,7 @@ function postActions(e, redraw, onRemove) {
     h('div.pf-row',
       h('button.pf-btn' + (myHeart ? '.on' : ''), { onclick: () => toggleReact(e, 'heart', redraw), 'aria-label': myHeart ? 'Take back your heart' : 'Heart' }, icon('heart', 21), hearts ? h('b', hearts) : null),
       h('button.pf-btn', { onclick: () => commentsSheet(e, redraw), 'aria-label': 'Comments' }, icon('chat', 20), c ? h('b', c) : null),
-      reactBtn,
-      e.me && onRemove ? h('button.pf-btn.right', { onclick: onRemove }, 'Remove') : null));
+      reactBtn));
 }
 
 /** "Today at 6:40 PM", "Yesterday at 7:15 AM", "Monday, Nov 10 at 9:02 AM" */
@@ -637,6 +721,7 @@ export function eventRow(e, { showGroup = false, time = 'ago', actions = null } 
       x.quote ? h('div.feed-quote', x.quote) : null,
       x.photo ? groupPhoto(x.photo) : null,
       actions ? postActions(e, actions.redraw, actions.remove) : null),
+    postMenu(e, actions),
     time === 'day' ? null : h('span.feed-when', time === 'clock' ? clock(e.created_at) : ago(e.created_at)));
 }
 
@@ -698,7 +783,8 @@ function workoutCard(e, { time, actions }) {
   drawList();
   return h('div.wo-card',
     h('div.wc-head', avatar(e.who, e.user_id),
-      h('div.wc-who', h('b', e.me ? 'You' : e.who), h('span', time === 'day' ? when(e.created_at) : time === 'clock' ? clock(e.created_at) : ago(e.created_at)))),
+      h('div.wc-who', h('b', e.me ? 'You' : e.who), h('span', time === 'day' ? when(e.created_at) : time === 'clock' ? clock(e.created_at) : ago(e.created_at))),
+      postMenu(e, actions)),
     h('div.wc-title', d.name || 'Workout'),
     d.note ? h('div.wc-note', d.note) : null,
     stats.length ? h('div.wc-stats', stats.map(([k, v]) => h('div', h('span', k), h('b', v)))) : null,
@@ -776,7 +862,7 @@ export async function sharePhoto(photo) {
 
 /** Remove one of your own posts (and its photo) from a group. */
 async function deletePost(e) {
-  if (!(await confirmBox('Remove this post?', 'It disappears for everyone in the group.', { ok: 'Remove', danger: true }))) return false;
+  if (!(await confirmBox('Delete this post?', 'It disappears for everyone who follows you.', { ok: 'Delete', danger: true }))) return false;
   const db = await client();
   const pic = e.kind === 'photo' ? e.data?.path : e.data?.photo;
   if (pic) await db.storage.from('carver-photos').remove([pic]).catch(() => {});
@@ -899,7 +985,7 @@ export function groupsScreen({ tab = false } = {}) {
     return h('div.fd', items.map((e) => {
       if (QUIET.has(e.kind)) { const x = describe(e); return h('div.fd-sys', h('b', e.me ? 'You' : e.who), ` ${x.text}${x.sub ? ` · ${x.sub}` : ''}`, h('span', ` · ${when(e.created_at)}`)); }
       const inner = e.kind === 'note'
-        ? [h('div.wc-head', avatar(e.who, e.user_id), h('div.wc-who', h('b', e.me ? 'You' : e.who), h('span', when(e.created_at)))),
+        ? [h('div.wc-head', avatar(e.who, e.user_id), h('div.wc-who', h('b', e.me ? 'You' : e.who), h('span', when(e.created_at))), postMenu(e, actions(e))),
           h('div.fd-text', e.data?.text || ''),
           postActions(e, draw, actions(e).remove)]
         : eventRow(e, { time: 'day', actions: actions(e) });

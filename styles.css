@@ -2963,3 +2963,10 @@ button.stat.time { font: inherit; color: inherit; text-align: inherit; backgroun
 .me-at input { padding-left: 2px !important; }
 .find-in { margin: 4px 0 14px; }
 .me-at input { border-bottom: 0 !important; }
+
+/* The ... on your own posts */
+.post-menu { margin-left: auto; align-self: flex-start; width: 34px; height: 30px; display: grid; place-items: center; border-radius: 15px; color: var(--muted); margin-right: -6px; }
+.post-menu:active { background: var(--surface-2); }
+.edit-post { padding: 4px 16px 20px; display: grid; gap: 4px; }
+.edit-post .sheet-title { text-align: center; margin-bottom: 10px; }
+.edit-post .btn.wide { margin-top: 18px; }
