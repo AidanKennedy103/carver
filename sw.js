@@ -1,4 +1,4 @@
-﻿// Service worker: opens the installed app quickly and works offline (gyms often
+// Service worker: opens the installed app quickly and works offline (gyms often
 // have bad signal). Network first so updates arrive straight away; the saved copy
 // is used only when the network fails. Bump CACHE when you change the file list.
 
