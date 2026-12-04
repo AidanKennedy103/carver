@@ -914,13 +914,15 @@ export function groupsCard() {
 export async function setFollow(p, on) {
   const db = await client();
   if (on) {
-    const { error } = await db.rpc('carver_follow', { profile: p.id, member_name: myProfile()?.name || defaultName() });
+    const { data, error } = await db.rpc('carver_follow', { profile: p.id, member_name: myProfile()?.name || defaultName() });
     if (error) throw error;
+    if (data === 'requested') return 'requested';
   } else {
     const { error } = await db.from('carver_members').delete().eq('group_id', p.id).eq('user_id', account().id);
     if (error) throw error;
   }
   await loadGroups();
+  return on ? 'following' : 'none';
 }
 /** Follow / Following, for a profile row or someone's profile. */
 function followButton(p, after) {
@@ -929,7 +931,7 @@ function followButton(p, after) {
     ev.stopPropagation();
     if (on && !(await confirmBox(`Unfollow ${p.name}?`, 'Their posts leave your feed.', { ok: 'Unfollow', danger: true }))) return;
     ev.target.disabled = true;
-    try { await setFollow(p, !on); } catch { toast('Couldn’t do that. Are you online?'); }
+    try { if ((await setFollow(p, !on)) === 'requested') { toast(`Asked ${p.name} to follow them`); ev.target.textContent = 'Requested'; return; } } catch { toast('Couldn’t do that. Are you online?'); }
     after?.();
   } }, on ? 'Following' : 'Follow');
 }
@@ -963,7 +965,7 @@ export function groupsScreen({ tab = false } = {}) {
         tab ? null : h('button.ch-back', { onclick: pop, 'aria-label': 'Back' }, icon('back', 22)),
         h('h1.fd-title', 'Feed'),
         account() ? h('button.icon-btn', { onclick: () => push(() => findPeople(refresh)), 'aria-label': 'Find people' }, icon('search', 22)) : null,
-        account() ? h('button.fd-me', { onclick: () => push(() => profilePage(refresh)), 'aria-label': 'Your profile' }, avatar(me?.name || defaultName(), account().id)) : null),
+        account() ? h('button.fd-me', { onclick: () => openProfile(account().id, me?.name, refresh), 'aria-label': 'Your profile' }, avatar(me?.name || defaultName(), account().id)) : null),
       !account()
         ? h('button.card.empty-plan', { onclick: signInSheet }, h('div.empty-title', 'Sign in first'), h('div.empty-text', 'Follow friends and see each other’s workouts.'))
         : [pushNudge(), feedView()],
@@ -1063,7 +1065,7 @@ export function groupsScreen({ tab = false } = {}) {
     const a = e.target.closest('.wc-head .av[data-uid], .feed-row > .av[data-uid], .pf-faces .av[data-uid]');
     if (!a || !a.dataset.uid || !account()) return;
     e.stopPropagation();
-    profileSheet(a.dataset.uid, a.dataset.name);
+    openProfile(a.dataset.uid, a.dataset.name, refresh);
   }, true);
   el.append(body);
   return {
@@ -1073,36 +1075,234 @@ export function groupsScreen({ tab = false } = {}) {
   };
 }
 
-/** Your profile: name, username, bio, who you follow and who follows you. */
-function profilePage(after) {
+// ---------- Profiles: yours and anyone else's ----------
+
+/** Someone's profile row ({ id, name, handle, bio, private, created_by }), or null if they haven't made one. */
+async function fetchProfile(uid) {
+  const db = await client();
+  let r = await db.from('carver_groups').select('id, name, handle, bio, private, created_by').eq('personal', true).eq('created_by', uid).maybeSingle();
+  if (r.error) r = await db.from('carver_groups').select('id, name, handle, bio, created_by').eq('personal', true).eq('created_by', uid).maybeSingle();   // before social8.sql
+  if (r.error) throw r.error;
+  return r.data;
+}
+/** 'me', 'following', 'requested' or 'none'. */
+async function followState(p) {
+  if (p.created_by === account()?.id) return 'me';
+  if (myGroups().some((g) => g.id === p.id)) return 'following';
+  try {
+    const db = await client();
+    const { data } = await db.from('carver_follow_requests').select('profile').eq('profile', p.id).eq('user_id', account().id).maybeSingle();
+    return data ? 'requested' : 'none';
+  } catch { return 'none'; }
+}
+/** Hearts and comments for some posts, the same shape the feed uses. */
+async function withReplies(db, rows, nameOf) {
+  const ids = rows.map((e) => e.id);
+  let kudos = [], comments = [];
+  if (ids.length) {
+    const [r, c] = await Promise.all([
+      db.from('carver_reactions').select('event_id, user_id, kind').in('event_id', ids),
+      db.from('carver_comments').select('id, event_id, user_id, body, created_at').in('event_id', ids).order('created_at'),
+    ]);
+    kudos = r.data || []; comments = c.data || [];
+  }
+  return rows.map((e) => ({
+    ...e, who: nameOf(e.user_id), me: e.user_id === account().id,
+    reacts: kudos.filter((k) => k.event_id === e.id).map((k) => ({ u: k.user_id, k: k.kind })),
+    comments: comments.filter((c) => c.event_id === e.id).map((c) => ({ ...c, who: nameOf(c.user_id), me: c.user_id === account().id })),
+  }));
+}
+
+/** Open someone's profile (or yours). */
+export const openProfile = (uid, name, after) => push(() => personPage(uid, name, after));
+/** Kept for older callers: tapping a face opens their profile. */
+export const profileSheet = (uid, name) => openProfile(uid, name);
+
+/**
+ * A profile: picture, name, @username, bio; Workouts, Followers and Following (tap to open);
+ * then whatever they chose to show. Private profiles show only the top to people who don't follow them.
+ */
+function personPage(uid, name = '', after) {
   const el = h('div.page');
   const body = h('div.scroll-body');
-  const person = (uid, name, handle, right) => h('div.me-row', avatar(name, uid), h('div.me-row-text', h('b', name), handle ? h('span', '@' + handle) : null), right);
-  const draw = () => {
-    const p = myProfile();
-    const mine = following();
-    const fans = p ? groupMembers(p.id).filter((m) => m.user_id !== account()?.id) : [];
+  const me = uid === account()?.id;
+  let p = me ? myProfile() : null, counts = null, rel = me ? 'me' : 'none', card = null, requests = [], state_ = 'loading';
+  const canSee = () => me || rel === 'following' || (p && !p.private);
+
+  async function load() {
+    try {
+      if (me) { await loadGroups(); p = myProfile() || await ensureProfile(); } else p = await fetchProfile(uid);
+      if (!p) { state_ = 'none'; draw(); return; }
+      rel = await followState(p);
+      const db = await client();
+      const [c, k, rq] = await Promise.all([
+        db.rpc('carver_profile_counts', { profile: p.id }),
+        canSee() ? db.from('carver_profile_cards').select('card').eq('profile', p.id).maybeSingle() : null,
+        me && p.private ? db.from('carver_follow_requests').select('user_id, name, created_at').eq('profile', p.id).order('created_at') : null,
+      ]);
+      counts = c?.data?.[0] || null; card = k?.data?.card || null; requests = rq?.data || [];
+      state_ = 'ok';
+    } catch { state_ = 'error'; }
+    draw();
+  }
+  const reload = () => { load(); after?.(); };
+
+  function followBtn() {
+    if (me) return null;
+    const label = rel === 'following' ? 'Following' : rel === 'requested' ? 'Requested' : 'Follow';
+    return h('button.follow-btn.big' + (rel === 'none' ? '' : '.on'), { onclick: async (ev) => {
+      const btn = ev.currentTarget;
+      try {
+        if (rel === 'following') {
+          if (!(await confirmBox(`Unfollow ${p.name}?`, p.private ? 'Their profile is private: you’d need to ask again to follow.' : 'Their posts leave your feed.', { ok: 'Unfollow', danger: true }))) return;
+          btn.disabled = true; await setFollow(p, false); rel = 'none';
+        } else if (rel === 'requested') {
+          btn.disabled = true;
+          const db = await client();
+          await db.from('carver_follow_requests').delete().eq('profile', p.id).eq('user_id', account().id);
+          rel = 'none';
+        } else {
+          btn.disabled = true;
+          rel = (await setFollow(p, true)) === 'requested' ? 'requested' : 'following';
+          if (rel === 'requested') toast('Request sent');
+        }
+      } catch { toast('Couldn’t do that. Are you online?'); }
+      reload();
+    } }, label);
+  }
+
+  function tab(n, label, open) {
+    const ok = canSee() && open;
+    return h('button.me-tab', { disabled: !ok, onclick: () => ok && push(open) }, h('b', n == null ? '–' : fmtNum(n)), h('span', label));
+  }
+
+  function draw() {
+    const title = p?.handle ? '@' + p.handle : 'Profile';
     fill(body,
-      navBar({ title: 'Profile', backLabel: 'Feed', right: [p ? h('button.link.strong', { onclick: () => editProfile(draw) }, 'Edit') : null] }),
-      !p ? h('div.feed-empty.card', 'Your profile needs the latest server update (supabase/social6.sql).') : [
+      navBar({ title, backLabel: 'Back', right: [me && p ? h('button.link.strong', { onclick: () => editProfile(reload) }, 'Edit') : null] }),
+      state_ === 'none' ? h('div.feed-empty.card', me ? 'Your profile needs the latest server update (supabase/social6.sql).' : `${name || 'They'} haven’t made a profile yet.`)
+      : state_ === 'error' && !p ? h('div.feed-empty.card', 'Couldn’t load this profile. Are you online?')
+      : !p ? h('div.feed-empty.card', 'Loading…')
+      : [
         h('div.me-top',
-          avatar(p.name, account().id),
-          h('div.me-name', p.name),
-          p.handle ? h('div.me-handle', '@' + p.handle) : h('button.link', { onclick: () => editProfile(draw) }, 'Pick a username so friends can find you'),
+          avatar(p.name, p.created_by),
+          h('div.me-name', p.name, p.private ? h('span.me-lock', { 'aria-label': 'Private profile' }, icon('lock', 15)) : null),
+          p.handle ? h('div.me-handle', '@' + p.handle) : me ? h('button.link', { onclick: () => editProfile(reload) }, 'Pick a username so friends can find you') : null,
           p.bio ? h('p.me-bio', p.bio) : null,
-          h('div.me-counts', h('div', h('b', mine.length), h('span', 'Following')), h('div', h('b', fans.length), h('span', 'Followers')))),
-        h('button.btn.gold.wide', { onclick: () => push(() => findPeople(() => { draw(); after?.(); })) }, icon('search', 16), 'Find people'),
-        h('div.section-head', h('h2.section-title', 'Following', h('span.section-count', mine.length))),
-        mine.length ? h('section.card.list-card', mine.map((g) => person(g.createdBy, g.name, g.handle, followButton({ id: g.id, name: g.name }, () => { draw(); after?.(); }))))
-          : h('div.empty-small', 'Nobody yet. Find your friends by name or username.'),
-        h('div.section-head', h('h2.section-title', 'Followers', h('span.section-count', fans.length))),
-        fans.length ? h('section.card.list-card', fans.map((m) => person(m.user_id, m.name, null, null)))
-          : h('div.empty-small', 'When someone follows you, they show up here.'),
+          h('div.me-tabs',
+            tab(counts?.workouts, 'Workouts', () => postedWorkouts(p)),
+            tab(counts?.followers, 'Followers', () => peopleList(p, 'followers', reload)),
+            tab(counts?.following, 'Following', () => peopleList(p, 'following', reload))),
+          followBtn()),
+        me ? h('div.me-actions',
+          h('button.btn.dark', { onclick: () => editProfile(reload) }, icon('edit', 16), 'Edit profile'),
+          h('button.btn.dark', { onclick: () => push(() => findPeople(reload)) }, icon('search', 16), 'Find people')) : null,
+        me && requests.length ? requestsBox(requests, reload) : null,
+        !canSee() ? h('div.me-private',
+          icon('lock', 26), h('b', 'This profile is private'),
+          h('span', rel === 'requested' ? 'You’ve asked to follow. You’ll see their workouts once they accept.' : 'Follow them to see their workouts, PRs and split.'))
+        : profileCard(card, me, () => editProfile(reload)),
       ],
       h('div.bottom-space'));
-  };
+  }
   draw();
-  return { el: (el.append(body), el), refresh: draw };
+  if (account()) load();
+  el.append(body);
+  return { el, refresh: draw };
+}
+
+/** People asking to follow your private profile. */
+function requestsBox(requests, after) {
+  const answer = async (r, yes) => {
+    try {
+      const db = await client();
+      const { error } = await db.rpc('carver_answer_follow', { requester: r.user_id, accept: yes });
+      if (error) throw error;
+      toast(yes ? `${r.name} can see your profile now` : 'Request turned down');
+    } catch { toast('Couldn’t do that. Are you online?'); }
+    after?.();
+  };
+  return [
+    h('div.section-head', h('h2.section-title', 'Follow requests', h('span.section-count', requests.length))),
+    h('section.card.list-card', requests.map((r) => h('div.me-row', avatar(r.name, r.user_id),
+      h('div.me-row-text', h('b', r.name), h('span', ago(r.created_at))),
+      h('button.follow-btn', { onclick: () => answer(r, true) }, 'Accept'),
+      h('button.icon-btn.req-x', { 'aria-label': `Turn down ${r.name}`, onclick: () => answer(r, false) }, icon('close', 18))))),
+  ];
+}
+
+/** What a profile shows under the top: their PRs and split (only what they chose). */
+function profileCard(card, me, edit) {
+  const out = [];
+  if (!out.length) return me ? h('button.card.me-empty', { onclick: edit },
+    h('b', 'Your profile shows nothing else yet'),
+    h('span', 'Add your PRs or your split in Edit profile. People only see workouts you post.')) : null;
+  return out;
+}
+
+/** Every workout someone has posted, newest first. */
+function postedWorkouts(p) {
+  const el = h('div.page');
+  const body = h('div.scroll-body');
+  let rows = null;
+  const draw = () => fill(body,
+    navBar({ title: 'Workouts', backLabel: 'Profile' }),
+    rows == null ? h('div.feed-empty.card', 'Loading…')
+    : !rows.length ? h('div.feed-empty.card', p.created_by === account()?.id ? 'Workouts you post show up here.' : 'No workouts posted yet.')
+    : h('div.fd', rows.map((e) => h('section.fd-post' + (e.data?.prs?.length ? '.pr' : ''), { 'data-ev': e.id },
+      eventRow(e, { time: 'day', actions: { redraw: draw, remove: e.me ? () => deletePost(e).then((ok) => { if (ok) { rows = rows.filter((x) => x !== e); draw(); } }) : null } })))),
+    h('div.bottom-space'));
+  (async () => {
+    try {
+      const db = await client();
+      const { data, error } = await db.from('carver_events').select('id, group_id, user_id, kind, ref, data, created_at').eq('group_id', p.id).eq('kind', 'workout').order('created_at', { ascending: false }).limit(100);
+      if (error) throw error;
+      rows = await withReplies(db, data || [], (u) => (u === p.created_by ? p.name : groupMembers(p.id).find((m) => m.user_id === u)?.name || 'Someone'));
+    } catch { rows = rows || []; toast('Couldn’t load workouts. Are you online?'); }
+    draw();
+  })();
+  draw();
+  el.append(body);
+  return { el };
+}
+
+/** Followers or following, for any profile you can see. */
+function peopleList(p, which, after) {
+  const el = h('div.page');
+  const body = h('div.scroll-body');
+  let rows = null;
+  const mine = p.created_by === account()?.id;
+  const draw = () => fill(body,
+    navBar({ title: which === 'followers' ? 'Followers' : 'Following', backLabel: 'Profile' }),
+    rows == null ? h('div.feed-empty.card', 'Loading…')
+    : !rows.length ? h('div.feed-empty.card', which === 'followers' ? 'No followers yet.' : 'Not following anyone yet.')
+    : h('section.card.list-card', rows.map((r) => h('div.me-row.tap', { onclick: () => openProfile(r.user_id, r.name, after) },
+      avatar(r.name, r.user_id),
+      h('div.me-row-text', h('b', r.name), r.handle ? h('span', '@' + r.handle) : null),
+      mine && which === 'followers' ? h('button.follow-btn.on', { onclick: async (ev) => {
+        ev.stopPropagation();
+        if (!(await confirmBox(`Remove ${r.name}?`, 'They stop seeing your posts. They aren’t told.', { ok: 'Remove', danger: true }))) return;
+        try { const db = await client(); const { error } = await db.rpc('carver_remove_follower', { follower: r.user_id }); if (error) throw error; rows = rows.filter((x) => x !== r); draw(); after?.(); }
+        catch { toast('Couldn’t do that. Are you online?'); }
+      } }, 'Remove')
+      : r.profile_id && r.user_id !== account()?.id ? followButton({ id: r.profile_id, name: r.name, private: r.private }, () => { draw(); after?.(); }) : null))),
+    h('div.bottom-space'));
+  (async () => {
+    try {
+      const db = await client();
+      const { data, error } = await db.rpc('carver_profile_people', { profile: p.id, list: which });
+      if (error) throw error;
+      rows = data || [];
+    } catch {
+      // Before social8.sql: your own lists from what's already loaded
+      rows = !mine ? [] : which === 'following' ? following().map((g) => ({ user_id: g.createdBy, name: g.name, handle: g.handle, profile_id: g.id }))
+        : groupMembers(p.id).filter((m) => m.user_id !== account()?.id).map((m) => ({ user_id: m.user_id, name: m.name }));
+    }
+    draw();
+  })();
+  draw();
+  el.append(body);
+  return { el };
 }
 
 /** Change your name, username and bio. */
@@ -1141,7 +1341,7 @@ function findPeople(after) {
   const input = h('input.field.find-in', { type: 'search', placeholder: 'Name or username', autocapitalize: 'none', autocorrect: 'off', enterkeyhint: 'search', 'aria-label': 'Search people' });
   let t = 0, last = [];
   const drawList = () => fill(list, last.length
-    ? h('section.card.list-card', last.map((p) => h('div.me-row', avatar(p.name, p.created_by), h('div.me-row-text', h('b', p.name), p.handle ? h('span', '@' + p.handle) : null),
+    ? h('section.card.list-card', last.map((p) => h('div.me-row.tap', { onclick: () => openProfile(p.created_by, p.name, after) }, avatar(p.name, p.created_by), h('div.me-row-text', h('b', p.name), p.handle ? h('span', '@' + p.handle) : null),
       followButton(p, () => { drawList(); after?.(); }))))
     : h('div.empty-small', input.value.trim().length < 2 ? 'Search by name or username.' : 'Nobody found. Check the spelling, or ask them for their username.'));
   async function search() {
@@ -1161,55 +1361,6 @@ function findPeople(after) {
   setTimeout(() => input.focus(), 350);
   el.append(body);
   return { el };
-}
-
-/**
- * Someone's profile: general things only (member since, workouts, total lifted, cardio,
- * daily goals). Never their lifts or maxes, so nobody feels judged.
- */
-export async function profileSheet(uid, name) {
-  const body = h('div.prof-body', h('p.fine.center', 'Loading…'));
-  const followBox = h('div.prof-follow');
-  const s = sheet(h('div.form.prof-sheet',
-    h('div.sheet-head', h('span'), h('div.sheet-title', ''), h('button.link.strong', { onclick: () => s.close() }, 'Done')),
-    h('div.prof-head', avatar(name, uid), h('div.prof-name', uid === account()?.id ? `${name} (you)` : name)),
-    followBox,
-    body));
-  if (account() && uid !== account().id) client().then((db) => db.from('carver_groups').select('id, name, handle, bio, created_by').eq('personal', true).eq('created_by', uid).maybeSingle())
-    .then(({ data }) => {
-      if (!data) return;
-      const draw = () => fill(followBox, data.handle ? h('div.prof-handle', '@' + data.handle) : null, data.bio ? h('p.prof-bio', data.bio) : null, followButton(data, draw));
-      draw();
-    }).catch(() => {});
-  try {
-    const db = await client();
-    const ids = myGroups().map((g) => g.id);
-    const [mem, ev] = await Promise.all([
-      db.from('carver_members').select('group_id, joined_at').eq('user_id', uid).in('group_id', ids),
-      db.from('carver_events').select('kind, data, created_at').eq('user_id', uid).in('group_id', ids).in('kind', ['workout', 'cardio', 'habit', 'week']).order('created_at', { ascending: false }).limit(1000),
-    ]);
-    const joined = (mem.data || []).map((m) => Date.parse(m.joined_at)).sort((a, b) => a - b)[0];
-    const seen = new Set(), rows = (ev.data || []).filter((e) => { const k = e.kind + JSON.stringify(e.data) + e.created_at.slice(0, 13); if (seen.has(k)) return false; seen.add(k); return true; });   // the same post in two groups counts once
-    const workouts = rows.filter((e) => e.kind === 'workout');
-    const kg = workouts.reduce((n, e) => n + (e.data?.kg || 0), 0);
-    const weeks = new Set(workouts.map((e) => ymd(weekStart(Date.parse(e.created_at)))));
-    let w = weekStart(), streak = 0;
-    if (!weeks.has(ymd(w))) w = weekStart(w - 3 * 864e5);   // this week isn't over yet
-    while (weeks.has(ymd(w))) { streak++; w = weekStart(w - 3 * 864e5); }
-    const shared = myGroups().filter((g) => (mem.data || []).some((m) => m.group_id === g.id)).map((g) => g.name);
-    const stat = (v, k) => h('div.prof-stat', h('b', v), h('span', k));
-    fill(body,
-      h('div.prof-since', joined ? `Member since ${fmtDate(joined, { month: 'long', year: 'numeric' })}` : ''),
-      h('div.prof-grid',
-        stat(fmtNum(workouts.length), 'workouts'),
-        stat(kg ? `${fmtNum(Math.round(+toDisplay(kg) / 1000))}k` : '0', `${unit()} lifted in total`),
-        stat(fmtNum(rows.filter((e) => e.kind === 'cardio').length), 'runs, rides and cardio'),
-        stat(streak ? `${streak} wk` : '–', 'training streak'),
-        stat(fmtNum(rows.filter((e) => e.kind === 'habit').length), 'daily goals done'),
-        stat(fmtNum(rows.filter((e) => e.kind === 'week').length), 'weekly goals hit')),
-      shared.length ? h('p.fine.center', `In ${shared.join(', ')} with you`) : null,
-      h('p.fine.center', 'Counted from what they share with your groups. Lifts and maxes stay private.'));
-  } catch { fill(body, h('p.fine.center', 'Couldn’t load this profile. Are you online?')); }
 }
 
 /** Write a short post, with a photo if you like. */

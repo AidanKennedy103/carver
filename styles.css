@@ -2973,3 +2973,24 @@ button.stat.time { font: inherit; color: inherit; text-align: inherit; backgroun
 .post-pic { position: relative; margin-top: 14px; }
 .post-pic img { width: 100%; max-height: 320px; object-fit: cover; border-radius: 14px; display: block; }
 .post-pic-x { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; border-radius: 15px; display: grid; place-items: center; background: rgba(0,0,0,.6); color: #fff; }
+
+/* Profiles */
+.me-name { display: inline-flex; align-items: center; gap: 6px; }
+.me-lock { color: var(--muted); display: inline-flex; }
+.me-tabs { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; max-width: 340px; margin-top: 14px; background: var(--surface); border-radius: 16px; padding: 4px; }
+.me-tab { display: grid; justify-items: center; gap: 1px; padding: 10px 4px; border-radius: 12px; color: var(--text); }
+.me-tab b { font-size: 19px; font-weight: 800; }
+.me-tab span { font-size: 12px; color: var(--muted); }
+.me-tab:not(:disabled):active { background: var(--surface-2); }
+.me-tab:disabled { opacity: 1; }
+.follow-btn.big { height: 40px; padding: 0 36px; margin-top: 14px; font-size: 15px; border-radius: 20px; }
+.me-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.me-actions .btn { display: flex; align-items: center; justify-content: center; gap: 6px; height: 42px; font-size: 14px; }
+.me-private { display: grid; justify-items: center; text-align: center; gap: 6px; padding: 28px 24px; margin-top: 6px; border-radius: 18px; background: var(--surface); color: var(--muted); }
+.me-private b { color: var(--text); font-size: 16px; }
+.me-private span { font-size: 14px; line-height: 1.4; }
+.me-empty { display: grid; gap: 4px; text-align: left; padding: 16px; margin-top: 6px; width: 100%; }
+.me-empty b { font-size: 15px; } .me-empty span { font-size: 13px; color: var(--muted); line-height: 1.4; }
+.me-row.tap { cursor: pointer; }
+.me-row.tap:active { background: var(--surface-2); }
+.req-x { color: var(--muted); }
