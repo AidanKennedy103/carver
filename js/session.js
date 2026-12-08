@@ -468,7 +468,7 @@ export function feelPicker(w, after) {
 }
 
 // What can be switched off on the post
-const POST_STATS = [['mins', 'Time'], ['kg', 'Volume'], ['sets', 'Sets'], ['prs', 'PRs'], ['wt', 'Weights'], ['rank', 'PR rank']];
+const POST_STATS = [['mins', 'Time'], ['kg', 'Volume'], ['sets', 'Sets'], ['prs', 'PRs'], ['wt', 'Weights']];   // then one chip per PR curve
 
 /**
  * After a workout: the group post as it will look, which you can change (name, caption,
@@ -510,7 +510,7 @@ export function showSummary(w, prs, changes = []) {
   };
   const drawChips = () => {
     const p = cur().post || {}, hide = new Set(p.hide || []);
-    fill(chips, POST_STATS.filter(([k]) => k !== 'rank' || groups?.hasRank(cur())).map(([k, label]) => {
+    fill(chips, POST_STATS.concat(groups?.rankChips(cur()) || []).map(([k, label]) => {
       const on = k === 'wt' ? p.wt !== false : !hide.has(k);
       return h('button.sum-chip' + (on ? '.on' : ''), { 'aria-pressed': String(on), onclick: () => {
         if (k === 'wt') setPost({ wt: on ? false : true });

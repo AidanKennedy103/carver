@@ -262,7 +262,23 @@ const workSetsOf = (e) => (e.sets || []).filter((s) => s.done && s.type !== 'w')
 // Typical 1-rep max as a multiple of bodyweight for lifters aged 25–34 at 80 kg (men) or 62 kg (women):
 // about where common strength standards put "intermediate", stronger than half of people who lift.
 // Heavier people lift more, but not in proportion (bodyweight^0.67); strength eases off with age.
-const RANK_LIFTS = { bench: { n: 'Bench', m: 1.15, f: 0.65 }, squat: { n: 'Squat', m: 1.5, f: 1.05 }, deadlift: { n: 'Deadlift', m: 1.8, f: 1.25 }, ohp: { n: 'OHP', m: 0.7, f: 0.45 } };
+// Pull-ups, chin-ups and dips count your bodyweight in the lift (x: 1, in proportion to bodyweight).
+const RANK_LIFTS = {
+  bench: { n: 'Bench', m: 1.15, f: 0.65 }, 'incline-bench': { n: 'Incline bench', m: 0.95, f: 0.55 }, cgbp: { n: 'Close-grip bench', m: 1.0, f: 0.55 },
+  squat: { n: 'Squat', m: 1.5, f: 1.05 }, 'front-squat': { n: 'Front squat', m: 1.2, f: 0.85 },
+  deadlift: { n: 'Deadlift', m: 1.8, f: 1.25 }, 'sumo-deadlift': { n: 'Sumo deadlift', m: 1.8, f: 1.25 }, 'trap-bar-deadlift': { n: 'Trap bar deadlift', m: 1.9, f: 1.35 }, rdl: { n: 'RDL', m: 1.4, f: 1.0 },
+  ohp: { n: 'OHP', m: 0.7, f: 0.45 }, 'push-press': { n: 'Push press', m: 0.9, f: 0.55 },
+  'bb-row': { n: 'Barbell row', m: 1.0, f: 0.6 }, 'pendlay-row': { n: 'Pendlay row', m: 0.95, f: 0.55 },
+  'hip-thrust': { n: 'Hip thrust', m: 1.7, f: 1.4 }, 'power-clean': { n: 'Power clean', m: 1.0, f: 0.65 },
+  pullup: { n: 'Pull-up', m: 1.35, f: 1.05, x: 1 }, 'weighted-pullup': { n: 'Weighted pull-up', m: 1.35, f: 1.05, x: 1 }, chinup: { n: 'Chin-up', m: 1.4, f: 1.1, x: 1 },
+  dips: { n: 'Dips', m: 1.55, f: 1.1, x: 1 }, 'weighted-dips': { n: 'Weighted dips', m: 1.55, f: 1.1, x: 1 },
+};
+/** Your latest weigh-in (kg); without one, an average-sized lifter. */
+const bodyKg = () => [...(state.body?.weights || [])].sort((a, b) => b.ts - a.ts)[0]?.kg || (state.profile?.sex === 'f' ? 62 : 80);
+/** Lifts where you move your own body: the load is bodyweight plus anything added. */
+const withBody = (exId) => RANK_LIFTS[exId]?.x === 1;
+/** Best estimated 1-rep max (kg) in these sets, counting bodyweight where the lift does. */
+const setsBest = (exId, sets, bw = bodyKg()) => Math.max(0, ...sets.map((x) => e1rm(withBody(exId) ? bw + (x.weight || 0) : x.weight, x.reps)));
 const AGE_BANDS = [[24, '18–24', 0.93], [34, '25–34', 1], [44, '35–44', 0.97], [54, '45–54', 0.9], [200, '55+', 0.8]];
 const SPREAD = 0.3;   // how widely lifters vary (log scale): beginner ≈ 5th percentile, elite ≈ 95th
 const normCdf = (z) => { const t = 1 / (1 + 0.3275911 * Math.abs(z) / Math.SQRT2); const e = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-z * z / 2); return z >= 0 ? (1 + e) / 2 : (1 - e) / 2; };
@@ -274,24 +290,26 @@ function liftRank(exId, top, when = Date.now()) {
   const age = new Date(when).getFullYear() - p.birthYear;
   const band = AGE_BANDS.find(([t]) => age <= t);
   const ref = p.sex === 'f' ? 62 : 80;
-  // your latest weigh-in; without one, an average-sized lifter
-  const bw = [...(state.body?.weights || [])].sort((a, b) => b.ts - a.ts)[0]?.kg || ref;
-  const typical = lift[p.sex] * ref * Math.pow(bw / ref, 0.67) * band[2];
+  const bw = bodyKg();
+  const typical = lift[p.sex] * ref * Math.pow(bw / ref, lift.x ?? 0.67) * band[2];
   const z = Math.max(-2.9, Math.min(2.9, Math.log(top / typical) / SPREAD));
   const pct = Math.max(1, Math.min(99, Math.round(normCdf(z) * 100)));
-  return { n: lift.n, p: pct, g: `${p.sex === 'f' ? 'Women' : 'Men'} ${band[1]}`, z: Math.round(z * 100) / 100, kg: Math.round(top * 10) / 10 };
+  // Bodyweight lifts show what's added on top of you ("body + 20 lb")
+  return { id: exId, n: lift.n, p: pct, g: `${p.sex === 'f' ? 'Women' : 'Men'} ${band[1]}`, z: Math.round(z * 100) / 100, kg: Math.round((lift.x === 1 ? top - bw : top) * 10) / 10, ...(lift.x === 1 ? { body: 1 } : {}) };
 }
-/** The best-ranked PR in a workout: { n: 'Bench', p: 78, g: 'Men 25–34', z, kg: estimated 1-rep max }, or null without your sex, age and weight. */
-function prRank(w) {
-  let best = null;
+/** Every PR in a workout that can go on a bell curve, best first: [{ id, n: 'Bench', p: 78, g: 'Men 25–34', z, kg }]. Empty without your sex and age. */
+function prRanks(w) {
+  const out = [];
   for (const e of w.exercises || []) {
-    if (!RANK_LIFTS[e.exId] || !(w.prList || []).some((x) => x.exId === e.exId)) continue;
-    const top = Math.max(0, ...workSetsOf(e).map((x) => e1rm(x.weight, x.reps)));
-    const r = liftRank(e.exId, top, w.start || Date.now());
-    if (r && (!best || r.p > best.p)) best = r;
+    if (!RANK_LIFTS[e.exId] || out.some((r) => r.id === e.exId) || !(w.prList || []).some((x) => x.exId === e.exId)) continue;
+    const r = liftRank(e.exId, setsBest(e.exId, workSetsOf(e)), w.start || Date.now());
+    if (r) out.push(r);
   }
-  return best;
+  return out.sort((a, b) => b.p - a.p);
 }
+const prRank = (w) => prRanks(w)[0] || null;
+/** One chip per curve, to take any of them off the post: [['rank:bench', 'Bench curve']]. */
+export const rankChips = (w) => (w ? prRanks(w).map((r) => ['rank:' + r.id, `${r.n} curve`]) : []);
 /** A workout with a PR that could be ranked: what the profile still needs for it ('sex', 'age'). null when there's nothing to rank. */
 export function rankNeeds(w) {
   const ranked = (w.exercises || []).some((e) => RANK_LIFTS[e.exId] && workSetsOf(e).length && (w.prList || []).some((x) => x.exId === e.exId));
@@ -331,18 +349,21 @@ function workoutPost(w) {
   if (hide.has('mins')) delete out.mins;
   if (hide.has('kg')) out.kg = null;
   if (hide.has('sets')) delete out.sets;
-  const rank = hide.has('prs') || hide.has('rank') ? null : prRank(w);
-  if (rank) out.rank = rank;
+  // A bell curve for each ranked PR, minus any you took off
+  const ranks = hide.has('prs') || hide.has('rank') ? [] : prRanks(w).filter((r) => !hide.has('rank:' + r.id)).slice(0, 6);
+  if (ranks.length) { out.ranks = ranks; out.rank = ranks[0]; }   // rank: the first one, for older versions of the app
   if (hide.has('prs')) { out.prs = []; out.ex = out.ex.map(({ pr, ...x }) => x); }
   if (p.wt != null) out.wt = p.wt;   // weights on or off for this post (otherwise each group's "Show my numbers" decides)
   return out;
 }
 
+/** A post with the weights taken out (its curves keep where you rank). */
+const noKg = (d) => ({ kg: null, ex: d.ex?.map(({ kg, r, ...x }) => x), rank: d.rank && { ...d.rank, kg: undefined }, ranks: d.ranks?.map((x) => ({ ...x, kg: undefined })) });
 /** A workout as one group sees it: no PRs if you don't share them, no weights unless you show your numbers. */
 function forGroup(data, gr) {
   const { wt, ...rest } = data;
-  let d = gr.shares?.prs === false ? { ...rest, prs: [], rank: undefined, ex: rest.ex?.map(({ pr, ...x }) => x) } : rest;
-  if (!(wt ?? gr.shares?.numbers === true)) d = { ...d, kg: null, prs: (d.prs || []).map((p) => ({ ex: p.ex, kind: p.kind })), ex: d.ex?.map(({ kg, r, ...x }) => x), rank: d.rank && { ...d.rank, kg: undefined } };
+  let d = gr.shares?.prs === false ? { ...rest, prs: [], rank: undefined, ranks: undefined, ex: rest.ex?.map(({ pr, ...x }) => x) } : rest;
+  if (!(wt ?? gr.shares?.numbers === true)) d = { ...d, ...noKg(d), prs: (d.prs || []).map((p) => ({ ex: p.ex, kind: p.kind })) };
   return d;
 }
 
@@ -379,7 +400,7 @@ export async function postFinished(w, photo = null) {
 /** How the post will look, for the after-workout page. */
 export function workoutPreview(w, photoUrl = null) {
   let data = workoutPost(w);
-  if (data.wt === false) data = { ...data, kg: null, ex: data.ex.map(({ kg, r, ...x }) => x), rank: data.rank && { ...data.rank, kg: undefined } };
+  if (data.wt === false) data = { ...data, ...noKg(data) };
   const e = { id: 'preview', who: state.profile.name?.trim() || 'You', user_id: account()?.id || '', me: true, created_at: new Date().toISOString(), data: { ...data, photoUrl } };
   return workoutCard(e, { time: 'clock', actions: null });
 }
@@ -615,7 +636,7 @@ export function postMenu(e, actions) {
   } }, icon('more', 20));
 }
 
-const EDIT_STATS = [['mins', 'Time'], ['kg', 'Volume'], ['sets', 'Sets'], ['prs', 'PRs'], ['wt', 'Weights'], ['rank', 'PR rank']];
+const EDIT_STATS = [['mins', 'Time'], ['kg', 'Volume'], ['sets', 'Sets'], ['prs', 'PRs'], ['wt', 'Weights']];   // then one chip per PR curve
 
 /** Change a post you already made: a workout's name, caption, pose and what shows; a written post's text. */
 function editPost(e, redraw) {
@@ -650,7 +671,7 @@ function editPost(e, redraw) {
   };
   const drawChips = () => {
     const hide = new Set(post.hide || []);
-    fill(chips, EDIT_STATS.filter(([k]) => k !== 'rank' || hasRank(w)).map(([k, label]) => {
+    fill(chips, EDIT_STATS.concat(rankChips(w)).map(([k, label]) => {
       const on = k === 'wt' ? post.wt !== false : !hide.has(k);
       return h('button.sum-chip' + (on ? '.on' : ''), { 'aria-pressed': String(on), onclick: () => {
         if (k === 'wt') post.wt = !on;
@@ -787,7 +808,7 @@ function rankCard(r) {
   return h('div.rank', { role: 'img', 'aria-label': `${r.n} PR: stronger than about ${r.p}% of ${r.g.toLowerCase()} who lift` },
     h('div.rank-top', h('b', `${r.n} PR · stronger than `, h('em', `${r.p}%`)), h('span', r.g)),
     svg,
-    h('div.rank-foot', h('span', 'Beginner'), h('span', r.kg ? `Est. 1-rep max ${Math.round(+toDisplay(r.kg))} ${unit()}` : 'An estimate'), h('span', 'Elite')));
+    h('div.rank-foot', h('span', 'Beginner'), h('span', r.kg == null ? 'An estimate' : r.body ? `Est. 1-rep max: body + ${Math.max(0, Math.round(+toDisplay(r.kg)))} ${unit()}` : `Est. 1-rep max ${Math.round(+toDisplay(r.kg))} ${unit()}`), h('span', 'Elite')));
 }
 
 /** A finished workout, Strava style: stats, the statue lit up where it hit, then the exercises. */
@@ -822,7 +843,7 @@ function workoutCard(e, { time, actions }) {
     d.photo ? groupPhoto(d.photo) : d.photoUrl ? h('img.feed-photo', { src: d.photoUrl, alt: 'Workout photo' }) : null,
     d.pose === 'none' ? null : statue(d.mus, d.pose),
     tags.length ? h('div.wc-tags', tags.map((t) => h('span', t))) : null,
-    d.rank ? rankCard(d.rank) : null,
+    (d.ranks || (d.rank ? [d.rank] : [])).map(rankCard),
     exs.length ? list : null,
     actions ? postActions(e, actions.redraw, actions.remove) : null);
 }
@@ -1281,12 +1302,16 @@ function profileCard(card, me, edit, who = '') {
 const cardPrefs = () => state.profile.card || {};
 const setCardPrefs = (patch) => commit((st) => { st.profile.card = { ...(st.profile.card || {}), ...patch }; });
 /** Your best estimated 1-rep max for an exercise (kg). */
-const best1rm = (exId) => Math.max(0, ...e1rmHistory(exId).map((x) => x.y));
+const best1rm = (exId) => (withBody(exId)
+  ? setsBest(exId, gymWorkouts().flatMap((w) => w.exercises.filter((e) => e.exId === exId).flatMap(workSetsOf)))
+  : Math.max(0, ...e1rmHistory(exId).map((x) => x.y)));
+/** How a 1-rep max reads: "140 kg", or "body + 20 kg" on pull-ups and dips. */
+const oneRmText = (exId, kg) => (withBody(exId) ? `body + ${fmtNum(Math.max(0, Math.round(+toDisplay(kg - bodyKg()))))} ${unit()}` : `${fmtNum(Math.round(+toDisplay(kg)))} ${unit()}`);
 /** Lifts you could show: weight-and-reps exercises you've logged, most logged first. */
 function liftChoices() {
   const count = new Map();
   for (const w of gymWorkouts()) for (const e of w.exercises) {
-    if (exercise(e.exId).type !== 'wr' || !(e.sets || []).some((s) => s.done && s.weight && s.reps)) continue;
+    if (!(e.sets || []).some((s) => s.done && s.reps && (s.weight || withBody(e.exId))) || (exercise(e.exId).type !== 'wr' && !withBody(e.exId))) continue;
     count.set(e.exId, (count.get(e.exId) || 0) + 1);
   }
   return [...count.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
@@ -1297,8 +1322,9 @@ function buildCard() {
   const prs = (c.prs || []).map((id) => {
     const kg = best1rm(id);
     if (!kg) return null;
-    const r = c.rank ? liftRank(id, kg) : null;
-    return { n: exercise(id).name, kg: Math.round(kg * 10) / 10, ...(r ? { rank: { p: r.p, g: r.g, z: r.z } } : {}) };
+    const r = c.rank && !(c.noCurve || []).includes(id) ? liftRank(id, kg) : null;
+    const body = withBody(id) ? { kg: Math.round((kg - bodyKg()) * 10) / 10, body: 1 } : { kg: Math.round(kg * 10) / 10 };
+    return { n: exercise(id).name, ...body, ...(r ? { rank: { p: r.p, g: r.g, z: r.z } } : {}) };
   }).filter(Boolean);
   if (prs.length) out.prs = prs;
   if (c.split) {
@@ -1393,6 +1419,7 @@ function prPicker(after) {
   const c = cardPrefs();
   const picked = new Set(c.prs || []);
   let rank = !!c.rank;
+  const noCurve = new Set(c.noCurve || []);
   const lifts = liftChoices();
   const list = h('div.group');
   const extra = h('div');
@@ -1401,7 +1428,7 @@ function prPicker(after) {
     fill(list, lifts.length ? lifts.map((id) => {
       const on = picked.has(id);
       return h('button.group-row', { 'aria-pressed': String(on), onclick: () => { if (on) picked.delete(id); else if (picked.size < 8) picked.add(id); else toast('Up to 8 lifts'); draw(); } },
-        h('span.tab-pick-text', h('span', exercise(id).name), h('span.tab-pick-sub', `Est. 1-rep max ${fmtNum(Math.round(+toDisplay(best1rm(id))))} ${unit()}`)),
+        h('span.tab-pick-text', h('span', exercise(id).name), h('span.tab-pick-sub', `Est. 1-rep max ${oneRmText(id, best1rm(id))}`)),
         h('span.pick-check' + (on ? '.on' : ''), on ? icon('check', 15) : null));
     }) : h('div.empty-small', 'Log a few lifts first, then pick the ones to show.'));
     const rankable = [...picked].some((id) => RANK_LIFTS[id]);
@@ -1409,7 +1436,11 @@ function prPicker(after) {
     const need = rank && rankable && (!(pr.sex === 'm' || pr.sex === 'f') || !pr.birthYear);
     fill(extra, rankable ? [
       h('div.group', h('button.group-row', { onclick: () => { rank = !rank; draw(); } },
-        h('span.tab-pick-text', h('span', 'Show where I rank'), h('span.tab-pick-sub', 'Bench, squat, deadlift and overhead press: the bell curve for lifters your sex and age')), sw(rank))),
+        h('span.tab-pick-text', h('span', 'Show where I rank'), h('span.tab-pick-sub', 'A bell curve for each big lift (squat, bench, deadlift, pull-ups and more), against lifters your sex and age')), sw(rank))),
+      rank ? [h('div.sum-label', 'Curves'), h('div.sum-chips', lifts.filter((id) => picked.has(id) && RANK_LIFTS[id]).map((id) => {
+        const on = !noCurve.has(id);
+        return h('button.sum-chip' + (on ? '.on' : ''), { 'aria-pressed': String(on), onclick: () => { if (on) noCurve.add(id); else noCurve.delete(id); draw(); } }, on ? icon('check', 13) : null, RANK_LIFTS[id].n);
+      }))] : null,
       need ? h('div.rank-ask.me-rank-ask',
         h('div.segment', ['m', 'f'].map((k) => h('button' + (pr.sex === k ? '.on' : ''), { onclick: () => { commit((st) => { st.profile.sex = k; }); draw(); } }, k === 'm' ? 'Male' : 'Female'))),
         h('input.field', { type: 'number', inputmode: 'numeric', placeholder: 'Age', value: pr.birthYear ? new Date().getFullYear() - pr.birthYear : '',
@@ -1422,7 +1453,7 @@ function prPicker(after) {
     h('p.fine', 'Your best estimated 1-rep max on each lift you pick. It updates as you get stronger.'),
     list, extra));
   async function save() {
-    setCardPrefs({ prs: lifts.filter((id) => picked.has(id)), rank });
+    setCardPrefs({ prs: lifts.filter((id) => picked.has(id)), rank, noCurve: [...noCurve] });
     s.close();
     await cardSaved();
     after?.();
@@ -1434,8 +1465,8 @@ function prsBox(prs) {
   return [
     h('div.section-head', h('h2.section-title', 'PRs')),
     h('section.card.me-prs', prs.map((x) => x.rank
-      ? rankCard({ ...x.rank, n: x.n, kg: x.kg })
-      : h('div.me-pr', h('span.tab-pick-text', h('b', x.n), h('span.tab-pick-sub', 'Est. 1-rep max')), h('b.me-pr-kg', `${fmtNum(Math.round(+toDisplay(x.kg)))} ${unit()}`)))),
+      ? rankCard({ ...x.rank, n: x.n, kg: x.kg, body: x.body })
+      : h('div.me-pr', h('span.tab-pick-text', h('b', x.n), h('span.tab-pick-sub', 'Est. 1-rep max')), h('b.me-pr-kg', `${x.body ? 'body + ' : ''}${fmtNum(Math.max(0, Math.round(+toDisplay(x.kg))))} ${unit()}`)))),
   ];
 }
 
