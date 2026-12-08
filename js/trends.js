@@ -7,6 +7,9 @@ import { lineChart, barChart, COLORS } from './charts.js';
 import { trend, latestWeight } from './body.js';
 import { activityKcal } from './fitness.js';
 
+/** Weight axis labels: exact, with a decimal only where the gridline needs one (180.5, not 181). */
+const wtAxis = (v) => (Number.isInteger(v) ? v : v.toFixed(1));
+
 const KCAL_PER_KG = 7700;   // energy in a kilogram of body weight change (common estimate)
 const LIFT_MET = 5;         // weight training ≈ 5 METs (kcal per kg per hour)
 
@@ -142,13 +145,13 @@ function metaChart(m, days) {
   const day = (t) => fmtDate(t, { month: 'short', day: 'numeric' });
   const k = (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : v);
   return [
-    lineChart(weight.map((p) => ({ ...p, y: +bodyDisplay(p.y) })), {
-      height: 180, dots: false, fmtY: (v) => (Math.abs(v - Math.round(v)) < 0.05 ? Math.round(v) : v.toFixed(1)), label: 'Weight trend with calories eaten',
+    lineChart(weight.map((p) => ({ ...p, y: +bodyDisplay(p.raw) })), {
+      height: 180, dots: true, fmtY: wtAxis, label: 'Weight with calories eaten',
       overlay: { data: kcal, color: COLORS.calories, ref: Math.round(m.tdee), refLabel: 'maintenance', fmt: k },
       tip: (p) => `<b>${bodyDisplay(p.raw)} ${bodyUnit()}</b><span>${p.over != null ? `${fmtNum(p.over)} kcal a day · ` : ''}${day(p.x)}</span>`,
     }),
     h('div.chart-legend',
-      h('span', h('i.key-line', { style: { background: COLORS.gold } }), `Weight trend (${bodyUnit()}, left)`),
+      h('span', h('i.key-line', { style: { background: COLORS.gold } }), `Weight (${bodyUnit()}, left)`),
       h('span', h('i.key-line.thin', { style: { background: COLORS.calories } }), 'Calories, 7-day avg (right)'),
       h('span', h('i.key-line.dash', { style: { borderColor: COLORS.calories } }), `Maintenance ${fmtNum(m.tdee)}`)),
   ];
@@ -205,9 +208,9 @@ export function trendsPage() {
           h('p.fine', 'Last 4 weeks.')),
 
       h('div.section-head', h('h2.section-title', 'Weight')),
-      h('section.card.chart-card', lineChart(weight.map((p) => ({ ...p, y: +bodyDisplay(p.y) })), {
-        height: 170, dots: weight.length < 30, fmtY: (v) => Math.round(v), label: 'Weight trend', empty: 'Log your weight to see it here',
-        tip: (p) => `<b>${bodyDisplay(p.raw)} ${bodyUnit()}</b><span>Trend ${p.y} · ${fmtDay(p.x)}</span>`,
+      h('section.card.chart-card', lineChart(weight.map((p) => ({ ...p, y: +bodyDisplay(p.raw) })), {
+        height: 170, dots: 'all', fmtY: wtAxis, label: 'Weight', empty: 'Log your weight to see it here',
+        tip: (p) => `<b>${p.y} ${bodyUnit()}</b><span>${fmtDay(p.x)}</span>`,
       })),
 
       h('div.section-head', h('h2.section-title', 'Calories'), h('span.section-count', short ? 'weekly average' : 'per day')),
