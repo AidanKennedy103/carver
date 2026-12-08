@@ -55,12 +55,14 @@ export async function loadGroups() {
   return cache('carver.groups', list);
 }
 
+const HIDDEN_KINDS = '(habit,missed,protein,kcal,started,gym,weekly)';   // never shown on the feed (see GOAL_POSTS)
 /** Recent posts from your groups, newest first, with each poster's name. */
 export async function loadFeed(groupIds = myGroups().map((g) => g.id)) {
   if (!groupIds.length || !account()) return [];
   const db = await client();
   const [ev, mem] = await Promise.all([
-    db.from('carver_events').select('id, group_id, user_id, kind, ref, data, created_at').in('group_id', groupIds).order('created_at', { ascending: false }).limit(80),
+    // Daily goal updates are posted for everyone every hour: skip them here, or they push real posts out of the list
+    db.from('carver_events').select('id, group_id, user_id, kind, ref, data, created_at').in('group_id', groupIds).not('kind', 'in', HIDDEN_KINDS).order('created_at', { ascending: false }).limit(100),
     db.from('carver_members').select('group_id, user_id, name, joined_at').in('group_id', groupIds),
   ]);
   if (ev.error) throw ev.error;
@@ -1004,10 +1006,12 @@ export function groupsScreen({ tab = false } = {}) {
     loading = false;
     draw();
   }
-  // The same post can sit in an old group and on a profile: show it once
+  // The same post can sit in an old group and on a profile: show it once.
+  // Everything from the last week, and never fewer than the 10 latest posts.
   const posts = () => {
-    const seen = new Set();
-    return tidyFeed(feed).filter((e) => { const k = e.user_id + '|' + (e.ref || e.id); if (seen.has(k)) return false; seen.add(k); return true; });
+    const seen = new Set(), week = Date.now() - 7 * 864e5;
+    return tidyFeed(feed).filter((e) => { const k = e.user_id + '|' + (e.ref || e.id); if (seen.has(k)) return false; seen.add(k); return true; })
+      .filter((e, i) => i < 10 || Date.parse(e.created_at) >= week);
   };
 
   function draw() {
@@ -1092,7 +1096,7 @@ export function groupsScreen({ tab = false } = {}) {
       try {
         const db = await client();
         const { data, error } = await db.from('carver_events').select('id, group_id, user_id, kind, ref, data, created_at')
-          .in('group_id', ids).gt('created_at', newest).order('created_at', { ascending: false }).limit(50);
+          .in('group_id', ids).not('kind', 'in', HIDDEN_KINDS).gt('created_at', newest).order('created_at', { ascending: false }).limit(50);
         if (error || !data?.length) return;
         const have = new Set(feed.map((e) => e.id));
         const nameOf = (e) => groupMembers(e.group_id).find((m) => m.user_id === e.user_id)?.name;
