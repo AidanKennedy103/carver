@@ -808,7 +808,7 @@ function rankCard(r) {
   const svg = h('div.rank-curve');
   svg.innerHTML = `<svg viewBox="0 0 ${W} 56" preserveAspectRatio="none" aria-hidden="true"><path d="${area}" style="fill:var(--gold-bg-2)"/><path d="${line}" style="fill:none;stroke:var(--muted);stroke-width:1.5" vector-effect="non-scaling-stroke"/><line x1="0" x2="${W}" y1="${B}" y2="${B}" style="stroke:var(--line-2)" vector-effect="non-scaling-stroke"/><line x1="${x(z0)}" x2="${x(z0)}" y1="${y(z0) - 6}" y2="${B}" style="stroke:var(--gold-hi);stroke-width:2.5" vector-effect="non-scaling-stroke"/></svg><i style="left:${(x(z0) / W) * 100}%;top:${((y(z0) - 6) / 56) * 100}%"></i>`;
   return h('div.rank', { role: 'img', 'aria-label': `${r.n} PR: stronger than about ${r.p}% of ${r.g.toLowerCase()} who lift` },
-    h('div.rank-top', h('b', `${r.n} PR · stronger than `, h('em', `${r.p}%`)), h('span', r.g)),
+    h('div.rank-top', h('b', `${r.n}${/ best$/.test(r.n) ? '' : ' PR'} · stronger than `, h('em', `${r.p}%`)), h('span', r.g)),
     svg,
     h('div.rank-foot', h('span', 'Beginner'), h('span', r.kg == null ? 'An estimate' : r.body ? `Est. 1-rep max: body + ${Math.max(0, Math.round(+toDisplay(r.kg)))} ${unit()}` : `Est. 1-rep max ${Math.round(+toDisplay(r.kg))} ${unit()}`), h('span', 'Elite')));
 }
@@ -1462,6 +1462,25 @@ function prPicker(after) {
     await cardSaved();
     after?.();
   }
+}
+
+/** Strength Tracking: where your best on this lift lands among lifters your sex and age. null for lifts that aren't ranked. */
+export function liftCurve(exId, redraw) {
+  if (!RANK_LIFTS[exId]) return null;
+  const kg = best1rm(exId);
+  if (!kg) return null;
+  const pr = state.profile || {};
+  if (!(pr.sex === 'm' || pr.sex === 'f') || !pr.birthYear) {
+    const setP = (k, v) => { commit((st) => { st.profile[k] = v; }); redraw?.(); };
+    return h('div.rank-ask',
+      h('div.rank-ask-text', h('b', 'See where you rank'), h('span', 'On a bell curve of lifters your sex and age.')),
+      h('div.rank-ask-row',
+        !(pr.sex === 'm' || pr.sex === 'f') ? h('div.segment', [['m', 'Male'], ['f', 'Female']].map(([v, l]) => h('button', { onclick: () => setP('sex', v) }, l))) : null,
+        !pr.birthYear ? h('input.field.rank-age', { placeholder: 'Age', inputmode: 'numeric', maxlength: 2, 'aria-label': 'Your age',
+          onchange: (ev) => { const n = parseInt(ev.target.value, 10); if (n > 12 && n < 100) setP('birthYear', new Date().getFullYear() - n); } }) : null));
+  }
+  const r = liftRank(exId, kg);
+  return r ? rankCard({ ...r, n: `${r.n} best` }) : null;
 }
 
 /** Lifts on someone's profile: each with its 1-rep max, and the bell curve if they show it. */

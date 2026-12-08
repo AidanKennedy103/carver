@@ -123,6 +123,9 @@ function oneRmDetail(id) {
       fill(rsets, h('span.lx-set.top', m === 'vol' ? setText(q) : `${toDisplay(q.weight)} ${unit()} × ${q.reps}`));
     };
     readout(null);
+    // Where your best lands among lifters your sex and age (big lifts only)
+    const curve = h('div.lx-curve');
+    import('./groups.js').then((g) => { const c = g.liftCurve(id, draw); if (c) curve.append(c); }).catch(() => {});
 
     fill(body,
       h('h2.detail-title', info.name),
@@ -142,6 +145,7 @@ function oneRmDetail(id) {
         h('div.lx-stat', h('span.lx-k', 'Change'), h('span.lx-v' + (change > 0 ? '.up' : change < 0 ? '.down' : ''), pts.length > 1 ? `${change > 0 ? '+' : change < 0 ? '−' : ''}${big(Math.abs(change))} ${unit()}` : '—'), h('span.lx-d', periodText)),
         h('div.lx-stat', h('span.lx-k', 'Sessions'), h('span.lx-v', pts.length), h('span.lx-d', periodText))) : null,
       allBest ? h('div.lx-pr-row', icon('trophy', 16), h('span', h('b', `All-time best ${big(allBest.y)} ${unit()}`), ` · ${setText(allBest)} · ${fmtDate(allBest.x, { month: 'short', day: 'numeric', year: 'numeric' })}`)) : null,
+      curve,
       h('p.fine.lx-note', `${MEASURES.find(([k]) => k === m)[2]}. Tap or drag across the chart to see the weight and reps you did.`),
       h('div.bottom-space'));
   }
