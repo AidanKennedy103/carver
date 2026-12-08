@@ -2907,6 +2907,7 @@ body { letter-spacing: 0; }
 .pf-btn.on svg { fill: currentColor; }
 .pf-btn.right { margin-left: auto; color: var(--muted); font-size: 13px; }
 .feed-list .post-foot, .cm-post .post-foot { margin-left: 0; margin-right: 0; padding: 0; }
+.post-foot .cm-thread { margin: -2px 0 0; padding-bottom: 12px; cursor: pointer; }
 
 /* Picking the statue's pose on the after-workout page */
 .sum-poses { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 2px 16px 4px; scrollbar-width: none; }

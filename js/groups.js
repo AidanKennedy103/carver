@@ -725,7 +725,11 @@ function postActions(e, redraw, onRemove) {
     h('div.pf-row',
       h('button.pf-btn' + (myHeart ? '.on' : ''), { onclick: () => toggleReact(e, 'heart', redraw), 'aria-label': myHeart ? 'Take back your heart' : 'Heart' }, icon('heart', 21), hearts ? h('b', hearts) : null),
       h('button.pf-btn', { onclick: () => commentsSheet(e, redraw), 'aria-label': 'Comments' }, icon('chat', 20), c ? h('b', c) : null),
-      reactBtn));
+      reactBtn),
+    // Strava style: the latest comments right on the post, tap for the rest.
+    c ? h('div.cm-thread', { onclick: () => commentsSheet(e, redraw) },
+      c > 2 ? h('button.cm-all', `View all ${c} comments`) : null,
+      e.comments.slice(-2).map((x) => commentBubble(x))) : null);
 }
 
 /** "Today at 6:40 PM", "Yesterday at 7:15 AM", "Monday, Nov 10 at 9:02 AM" */
