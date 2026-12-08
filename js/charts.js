@@ -103,7 +103,7 @@ export function lineChart(data, opts = {}) {
   const { height = 160, color = COLORS.gold, axes = true, fmtY = (v) => Math.round(v), fmtX = (t) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), goal = null, area = true, dots = true } = opts;
   let W = 340;
   const H = height;
-  const padL = axes ? 36 : 4, padR = axes ? 8 : 4, padT = 10, padB = axes ? 22 : 6;
+  const padL = axes ? 36 : 4, padR = axes ? (opts.overlay?.data?.length > 1 ? 36 : 8) : 4, padT = 10, padB = axes ? 22 : 6;   // an overlay gets its own scale on the right
   const wrap = h('div.chart');
   if (!data.length) { wrap.append(h('div.chart-empty', opts.empty || 'No data yet')); return wrap; }
   const ov = opts.overlay?.data?.length > 1 ? opts.overlay : null;   // { data, color, ref, fmt }: a smaller line with its own scale, in the bottom of the chart
@@ -150,7 +150,14 @@ export function lineChart(data, opts = {}) {
     const oy = (v) => base - ((v - lo) / (hi - lo)) * band;
     if (ov.ref != null) {
       svg.append(s('line', { x1: padL, x2: W - padR, y1: oy(ov.ref), y2: oy(ov.ref), stroke: ov.color, 'stroke-width': 1, 'stroke-dasharray': '3 4', opacity: 0.7 }));
-      if (ov.refLabel) { const t = s('text', { x: W - padR, y: oy(ov.ref) - 4, 'text-anchor': 'end', class: 'chart-axis', fill: ov.color }); t.textContent = ov.refLabel; svg.append(t); }
+      if (ov.refLabel) { const t = s('text', { x: W - padR - 2, y: oy(ov.ref) - 4, 'text-anchor': 'end', class: 'chart-axis', fill: ov.color }); t.textContent = ov.refLabel; svg.append(t); }
+    }
+    if (axes) {
+      // Its scale on the right, in its own color, so it never reads as the main line's units
+      const fmt = ov.fmt || ((v) => v);
+      for (const v of niceTicks(lo, hi, 2).filter((v) => v >= lo && v <= hi)) {
+        const t = s('text', { x: W - padR + 4, y: oy(v) + 4, 'text-anchor': 'start', class: 'chart-axis', fill: ov.color }); t.textContent = fmt(v); svg.append(t);
+      }
     }
     const op = ov.data.map((d, i) => `${i ? 'L' : 'M'}${px(d.x).toFixed(1)} ${oy(d.y).toFixed(1)}`).join(' ');
     svg.append(s('path', { d: op, fill: 'none', stroke: ov.color, 'stroke-width': 1.5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', opacity: 0.9 }));

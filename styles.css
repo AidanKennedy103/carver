@@ -3045,5 +3045,3 @@ button.stat.time { font: inherit; color: inherit; text-align: inherit; backgroun
 .pose-none { height: 64px; display: grid; place-items: center; color: var(--muted); }
 .fg-list { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: center; padding: 6px 0; font-size: 15px; font-weight: 600; }
 .fg-none { color: var(--muted); font-size: 14px; }
-.meta-panel-k { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; color: var(--muted); margin: 12px 2px 2px; }
-.meta-panel-k span { font-weight: 500; }
